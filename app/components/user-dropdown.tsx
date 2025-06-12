@@ -49,9 +49,23 @@ export function UserDropdown() {
 						</Link>
 					</DropdownMenuItem>
 					<DropdownMenuItem asChild>
-						<Link prefetch="intent" to={`/users/${user.username}/notes`}>
-							<Icon className="text-body-md" name="pencil-2">
-								Notes
+						<Link prefetch="intent" to={`/users/${user.username}/panels`}>
+							<Icon className="text-body-md" name="file-text">
+								Panels
+							</Icon>
+						</Link>
+					</DropdownMenuItem>
+					<DropdownMenuItem asChild>
+						<Link prefetch="intent" to={`/users/${user.username}/breakers`}>
+							<Icon className="text-body-md" name="link-2">
+								Breakers
+							</Icon>
+						</Link>
+					</DropdownMenuItem>
+					<DropdownMenuItem asChild>
+						<Link prefetch="intent" to={`/users/${user.username}/fixtures`}>
+							<Icon className="text-body-md" name="sun">
+								Fixtures
 							</Icon>
 						</Link>
 					</DropdownMenuItem>
