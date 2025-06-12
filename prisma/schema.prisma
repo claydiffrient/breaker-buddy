@@ -211,7 +211,11 @@ model Panel {
 }
 
 model Breaker {
-  id String @id @default(cuid())
+  id         String  @id @default(cuid())
+  position   Int // Position in the panel (1-based)
+  amperage   Int // Breaker amperage rating
+  label      String? // Optional label for the breaker
+  isOccupied Boolean @default(false) // Whether this slot is occupied
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -221,6 +225,8 @@ model Breaker {
 
   fixtures Fixture[]
 
+  // Ensure unique position per panel
+  @@unique([panelId, position])
   // non-unique foreign key
   @@index([panelId])
 }

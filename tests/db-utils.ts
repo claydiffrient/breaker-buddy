@@ -117,7 +117,12 @@ export function createPanel() {
 
 export function createBreaker() {
 	return {
-		// Additional breaker fields will be added in future phases
+		position: faker.number.int({ min: 1, max: 42 }),
+		amperage: faker.helpers.arrayElement([15, 20, 25, 30, 40, 50, 60]),
+		label: faker.helpers.maybe(() => faker.lorem.words(2), {
+			probability: 0.7,
+		}),
+		isOccupied: faker.datatype.boolean(),
 	}
 }
 

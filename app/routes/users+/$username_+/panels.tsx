@@ -1,4 +1,4 @@
-import { data, redirect } from 'react-router'
+import { data, redirect, Link } from 'react-router'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { AddPanelModal } from '#app/components/add-panel-modal.tsx'
@@ -101,9 +101,10 @@ export default function PanelsRoute({ loaderData }: Route.ComponentProps) {
 			) : (
 				<div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
 					{loaderData.panels.map((panel) => (
-						<div
+						<Link
 							key={panel.id}
-							className="rounded-lg border p-6 transition-shadow hover:shadow-md"
+							to={`/users/${loaderData.username}/panels/${panel.id}`}
+							className="hover:border-primary/50 focus:ring-primary block rounded-lg border p-6 transition-all hover:shadow-md focus:ring-2 focus:ring-offset-2 focus:outline-none"
 						>
 							<h3 className="mb-2 text-lg font-semibold">{panel.label}</h3>
 							<div className="text-muted-foreground space-y-1 text-sm">
@@ -114,8 +115,10 @@ export default function PanelsRoute({ loaderData }: Route.ComponentProps) {
 								<p>{panel.breakerCount} breakers</p>
 								<p>{panel.panelAmperage} amps</p>
 							</div>
-							{/* TODO: Add visual representation of panel layout */}
-						</div>
+							<div className="text-primary mt-3 text-xs">
+								Click to manage breakers →
+							</div>
+						</Link>
 					))}
 				</div>
 			)}
