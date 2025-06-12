@@ -5,50 +5,39 @@ import { AddPanelModal } from '#app/components/add-panel-modal.tsx'
 import { type Route } from './+types/panels.ts'
 
 export async function loader({ request, params }: Route.LoaderArgs) {
-	try {
-		const userId = await requireUserId(request)
+	const userId = await requireUserId(request)
 
-		// Debug: Check if prisma is available
-		if (!prisma) {
-			console.error('Prisma client is undefined')
-			throw new Response('Database connection error', { status: 500 })
-		}
+	// Verify the user exists and matches the username in the URL
+	const user = await prisma.user.findFirst({
+		where: {
+			id: userId,
+			username: params.username,
+		},
+		select: { id: true, username: true },
+	})
 
-		// Verify the user exists and matches the username in the URL
-		const user = await prisma.user.findFirst({
-			where: {
-				id: userId,
-				username: params.username,
-			},
-			select: { id: true, username: true },
-		})
-
-		if (!user) {
-			throw new Response('User not found', { status: 404 })
-		}
-
-		const panels = await prisma.panel.findMany({
-			where: { ownerId: userId },
-			orderBy: { updatedAt: 'desc' },
-			select: {
-				id: true,
-				label: true,
-				orientation: true,
-				rows: true,
-				breakerCount: true,
-				layout: true,
-				panelAmperage: true,
-				defaultBreakerSize: true,
-				createdAt: true,
-				updatedAt: true,
-			},
-		})
-
-		return data({ panels, username: params.username })
-	} catch (error) {
-		console.error('Error in panels loader:', error)
-		throw error
+	if (!user) {
+		throw new Response('User not found', { status: 404 })
 	}
+
+	const panels = await prisma.panel.findMany({
+		where: { ownerId: userId },
+		orderBy: { updatedAt: 'desc' },
+		select: {
+			id: true,
+			label: true,
+			orientation: true,
+			rows: true,
+			breakerCount: true,
+			layout: true,
+			panelAmperage: true,
+			defaultBreakerSize: true,
+			createdAt: true,
+			updatedAt: true,
+		},
+	})
+
+	return data({ panels, username: params.username })
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
