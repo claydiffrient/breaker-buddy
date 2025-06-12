@@ -23,6 +23,7 @@ model User {
   image       UserImage?
   password    Password?
   notes       Note[]
+  panels      Panel[]
   roles       Role[]
   sessions    Session[]
   connections Connection[]
@@ -183,4 +184,56 @@ model Passkey {
   transports     String? // Stored as comma-separated values
 
   @@index(userId)
+}
+
+model Panel {
+  id                 String @id @default(cuid())
+  label              String
+  orientation        String // "vertical" | "horizontal"
+  rows               Int // 1 | 2
+  breakerCount       Int // 1-100, even integers
+  layout             String // "Odd | Even"
+  panelAmperage      Int // amps
+  defaultBreakerSize Int // amps
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  ownerId String
+
+  breakers Breaker[]
+
+  // non-unique foreign key
+  @@index([ownerId])
+  // This helps our order by in the user search
+  @@index([ownerId, updatedAt])
+}
+
+model Breaker {
+  id String @id @default(cuid())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  panel   Panel  @relation(fields: [panelId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  panelId String
+
+  fixtures Fixture[]
+
+  // non-unique foreign key
+  @@index([panelId])
+}
+
+model Fixture {
+  id String @id @default(cuid())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  breaker   Breaker @relation(fields: [breakerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  breakerId String
+
+  // non-unique foreign key
+  @@index([breakerId])
 }

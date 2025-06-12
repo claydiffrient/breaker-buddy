@@ -1,0 +1,31 @@
+<svg width="300" height="120" viewBox="0 0 300 120"
+    xmlns="http://www.w3.org/2000/svg">
+    <style>
+    .green { fill: #123524; }
+    .gray { fill: #A9A9A9; }
+    .text { font-family: 'Arial', sans-serif; font-size: 28px; font-weight: bold; }
+    </style>
+
+    <!-- Breaker panel box -->
+    <rect x="10" y="10" width="80" height="100" rx="8" ry="8" class="gray" stroke="#333" stroke-width="3" />
+
+    <!-- Inner panel -->
+    <rect x="25" y="25" width="50" height="70" rx="2" ry="2" fill="#fff" stroke="#333" stroke-width="2" />
+
+    <!-- Breakers (3 rows, 2 columns) -->
+    <rect x="30" y="30" width="18" height="10" class="green" />
+    <rect x="52" y="30" width="18" height="10" class="green" />
+
+    <rect x="30" y="45" width="18" height="10" class="green" />
+    <rect x="52" y="45" width="18" height="10" class="green" />
+
+    <rect x="30" y="60" width="18" height="10" class="green" />
+    <rect x="52" y="60" width="18" height="10" class="green" />
+
+    <rect x="30" y="75" width="18" height="10" class="green" />
+    <rect x="52" y="75" width="18" height="10" class="green" />
+
+    <!-- Brand text -->
+    <text x="110" y="55" class="text green">Breaker</text>
+    <text x="110" y="85" class="text green">Buddy</text>
+</svg>

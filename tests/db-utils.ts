@@ -98,3 +98,31 @@ export async function getUserImages() {
 
 	return userImages
 }
+
+export function createPanel() {
+	return {
+		label: faker.lorem.words(2),
+		orientation: faker.helpers.arrayElement(['vertical', 'horizontal']),
+		rows: faker.helpers.arrayElement([1, 2]),
+		breakerCount: faker.helpers.arrayElement([
+			2, 4, 6, 8, 10, 12, 16, 20, 24, 30, 40, 42,
+		]),
+		layout: 'Odd | Even', // Only option for now
+		panelAmperage: faker.helpers.arrayElement([100, 125, 150, 200, 225, 400]),
+		defaultBreakerSize: faker.helpers.arrayElement([
+			15, 20, 25, 30, 40, 50, 60,
+		]),
+	}
+}
+
+export function createBreaker() {
+	return {
+		// Additional breaker fields will be added in future phases
+	}
+}
+
+export function createFixture() {
+	return {
+		// Additional fixture fields will be added in future phases
+	}
+}

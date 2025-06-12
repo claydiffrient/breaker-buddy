@@ -1,0 +1,15 @@
+# Testing
+
+- Always write tests for new functionality
+- Playwright is used for e2e tests
+- Vitest is used for unit tests
+- Tests are found in the tests/ directory at the root
+
+# Developing
+
+- Run `npm run dev` to start the dev server
+- Run `npm run test:e2e:dev` to start the e2e test server
+- Run `npm run test -- --run` to run the unit tests
+- Run `npm run test:e2e` to run the e2e tests
+- Run `npm run lint` to run the linter
+- Run `npm run format` to run the formatter
