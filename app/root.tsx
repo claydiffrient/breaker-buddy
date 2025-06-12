@@ -191,7 +191,9 @@ function App() {
 	const theme = useTheme()
 	const matches = useMatches()
 	const isOnSearchPage = matches.find((m) => m.id === 'routes/users+/index')
-	const searchBar = isOnSearchPage ? null : <SearchBar status="idle" />
+	// Search bar temporarily removed but component kept for future use
+	// const searchBar = isOnSearchPage ? null : <SearchBar status="idle" />
+	const searchBar = null
 	useToast(data.toast)
 
 	return (
