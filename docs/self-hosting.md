@@ -122,6 +122,36 @@ sudo tailscale serve --bg --https=8443 3001
 public internet you would use `tailscale funnel` instead; it's not needed for
 tailnet-only use.
 
+### Public panel share links (optional)
+
+A panel's share link and QR code open a read-only page at `/s/<token>` that
+needs no sign-in. Over `tailscale serve` alone, only devices on your tailnet can
+open it. To let anyone who scans the QR code see it while the rest of the app
+stays tailnet-only, publish just the paths that page needs with Tailscale Funnel
+on a separate HTTPS port (Funnel allows 443, 8443 and 10000):
+
+```sh
+for path in /s /assets /__manifest /favicon.ico /site.webmanifest; do
+	sudo tailscale funnel --bg --https=10000 --set-path=$path http://127.0.0.1:3001$path
+done
+tailscale funnel status
+```
+
+Funnel has to be allowed for the machine in the tailnet policy. Then tell the
+app to put that origin in share links and QR codes, in `.env.production`:
+
+```sh
+SHARE_BASE_URL="https://<your-pi>.<tailnet>.ts.net:10000"
+```
+
+and restart with `docker compose up -d`. Without `SHARE_BASE_URL`, links use
+whatever address you're browsing the app at, which is what you want for any
+deployment where the whole app is already public. The rest of the app, such as
+`/login`, is not reachable on the Funnel port, so share pages there can't be
+used to sign in. Turning off or regenerating a panel's link in the app makes old
+links and printed QR codes stop working;
+`sudo tailscale funnel --https=10000 off` closes the port entirely.
+
 ## First sign-in
 
 Open the site and sign up. Without `RESEND_API_KEY`, the verification code is in

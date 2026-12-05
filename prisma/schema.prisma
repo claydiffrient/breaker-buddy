@@ -201,6 +201,10 @@ model Panel {
   panelAmperage      Int // amps
   defaultBreakerSize Int // amps
 
+  // Unguessable token for the read-only public share page (/s/:token).
+  // Null when the panel isn't shared; regenerating it revokes old links.
+  shareToken String? @unique
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

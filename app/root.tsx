@@ -208,7 +208,7 @@ function App() {
 		>
 			{/* Room at the bottom for the mobile tab bar on pages that show it */}
 			<div className="flex min-h-screen flex-col justify-between max-sm:has-[[data-mobile-tab-bar]]:pb-16">
-				<header className="container py-6">
+				<header className="container py-6 print:hidden">
 					<nav className="flex flex-wrap items-center justify-between gap-4 sm:flex-nowrap md:gap-8">
 						<Logo />
 						<div className="ml-auto hidden max-w-sm flex-1 sm:block">
@@ -231,7 +231,7 @@ function App() {
 					<Outlet />
 				</div>
 
-				<div className="container flex justify-between pb-5">
+				<div className="container flex justify-between pb-5 print:hidden">
 					<Logo />
 					<ThemeSwitch userPreference={data.requestInfo.userPrefs.theme} />
 				</div>

@@ -8,6 +8,7 @@ import {
 	type SlotSelection,
 } from '#app/components/panel-layout.tsx'
 import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
+import { SharePanelDialog } from '#app/components/share-panel-dialog.tsx'
 import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
@@ -28,6 +29,7 @@ import {
 	PanelSchema,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
+import { generateShareToken, getShareUrl } from '#app/utils/share.server.ts'
 import { type Route } from './+types/panels.$panelId.ts'
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -63,7 +65,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		})
 	).map((p) => ({ id: p.id, label: p.label, fedById: p.fedBy?.id ?? null }))
 
-	return data({ panel, subpanelOptions, username: params.username })
+	const { shareToken, ...rest } = panel
+	return data({
+		panel: rest,
+		shareUrl: shareToken ? getShareUrl(request, shareToken) : null,
+		subpanelOptions,
+		username: params.username,
+	})
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -84,6 +92,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 	if (intent === 'update-panel') return updatePanel(panel.id, formData)
 	if (intent === 'delete-panel') {
 		return deletePanel(panel.id, userId, params.username)
+	}
+	if (
+		intent === 'enable-share' ||
+		intent === 'regenerate-share' ||
+		intent === 'disable-share'
+	) {
+		return updateShare(panel.id, intent)
 	}
 
 	const submission = getBreakerSchema(panel.breakerCount).safeParse({
@@ -237,6 +252,31 @@ async function updatePanel(panelId: string, formData: FormData) {
 	return data({ status: 'success' } satisfies FormResult)
 }
 
+async function updateShare(
+	panelId: string,
+	intent: 'enable-share' | 'regenerate-share' | 'disable-share',
+) {
+	if (intent === 'disable-share') {
+		await prisma.panel.update({
+			where: { id: panelId },
+			data: { shareToken: null },
+		})
+	} else if (intent === 'regenerate-share') {
+		// A new token makes every earlier link and printed QR code stop working
+		await prisma.panel.update({
+			where: { id: panelId },
+			data: { shareToken: generateShareToken() },
+		})
+	} else {
+		// Turning sharing on twice keeps the existing link
+		await prisma.panel.updateMany({
+			where: { id: panelId, shareToken: null },
+			data: { shareToken: generateShareToken() },
+		})
+	}
+	return data({ status: 'success' } satisfies FormResult)
+}
+
 async function deletePanel(panelId: string, userId: string, username: string) {
 	const [breakerCount, fedBy] = await Promise.all([
 		prisma.breaker.count({ where: { panelId } }),
@@ -321,7 +361,7 @@ function formError(message: string, status: number) {
 }
 
 export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
-	const { panel, subpanelOptions, username } = loaderData
+	const { panel, shareUrl, subpanelOptions, username } = loaderData
 	const fetcher = useFetcher<FormResult>()
 	const [selection, setSelection] = useState<{
 		slot: SlotSelection
@@ -379,6 +419,16 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						) : null}
 					</div>
 					<div className="flex gap-2">
+						<SharePanelDialog
+							panel={{ id: panel.id, label: panel.label }}
+							shareUrl={shareUrl}
+							printHref={`${panelsPath}/${panel.id}/qr`}
+							trigger={
+								<Button variant="outline" size="sm">
+									<Icon name="link-2">{shareUrl ? 'Shared' : 'Share'}</Icon>
+								</Button>
+							}
+						/>
 						<PanelFormModal
 							panel={panel}
 							trigger={

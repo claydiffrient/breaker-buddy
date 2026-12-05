@@ -32,7 +32,10 @@ export interface SlotSelection {
 
 interface PanelLayoutProps {
 	panel: Panel
+	/** Leave out for a read-only layout whose slots aren't buttons */
 	onSelect?: (selection: SlotSelection) => void
+	/** Read-only layouts: where a breaker's slot links to, e.g. its details */
+	getBreakerHref?: (breaker: Breaker) => string
 	className?: string
 }
 
@@ -51,18 +54,32 @@ function describe(breaker: Breaker | undefined) {
 }
 
 function slotClasses(breaker: Breaker | undefined) {
-	if (!breaker) {
-		return 'border-dashed border-gray-500 bg-gray-700/60 text-gray-300 hover:bg-gray-600 focus:ring-gray-500'
-	}
+	if (!breaker)
+		return 'border-dashed border-gray-500 bg-gray-700/60 text-gray-300'
 	if (breaker.type === 'SUBPANEL_FEEDER') {
-		return 'border-amber-600 bg-amber-500 text-amber-950 hover:bg-amber-400 focus:ring-amber-500'
+		return 'border-amber-600 bg-amber-500 text-amber-950'
 	}
 	return breaker.isOccupied
-		? 'border-red-600 bg-red-500 text-white hover:bg-red-600 focus:ring-red-500'
-		: 'border-gray-600 bg-gray-500 text-white hover:bg-gray-600 focus:ring-gray-500'
+		? 'border-red-600 bg-red-500 text-white'
+		: 'border-gray-600 bg-gray-500 text-white'
 }
 
-export function PanelLayout({ panel, onSelect, className }: PanelLayoutProps) {
+function slotHoverClasses(breaker: Breaker | undefined) {
+	if (!breaker) return 'hover:bg-gray-600 focus:ring-gray-500'
+	if (breaker.type === 'SUBPANEL_FEEDER') {
+		return 'hover:bg-amber-400 focus:ring-amber-500'
+	}
+	return breaker.isOccupied
+		? 'hover:bg-red-600 focus:ring-red-500'
+		: 'hover:bg-gray-600 focus:ring-gray-500'
+}
+
+export function PanelLayout({
+	panel,
+	onSelect,
+	getBreakerHref,
+	className,
+}: PanelLayoutProps) {
 	// Breakers by the slot they start in, and the slots covered by a 2-pole
 	// breaker's second pole
 	const byStart = new Map<number, Breaker[]>()
@@ -90,17 +107,49 @@ export function PanelLayout({ panel, onSelect, className }: PanelLayoutProps) {
 		content: React.ReactNode,
 	) => {
 		const name = `Slot ${selection.position}${selection.subPosition}`
+		const classes = cn(
+			'relative flex min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden rounded border-2 px-1 text-xs font-bold',
+			slotClasses(selection.breaker),
+			className,
+		)
+		if (!onSelect) {
+			const href =
+				selection.breaker && getBreakerHref
+					? getBreakerHref(selection.breaker)
+					: undefined
+			const inner = (
+				<>
+					<span className="sr-only">{`${name}: ${describe(selection.breaker)}`}</span>
+					<span aria-hidden className="contents">
+						{content}
+					</span>
+				</>
+			)
+			return href ? (
+				<a
+					href={href}
+					className={cn(
+						classes,
+						'focus:ring-2 focus:ring-offset-2 focus:outline-none',
+						slotHoverClasses(selection.breaker),
+					)}
+				>
+					{inner}
+				</a>
+			) : (
+				<div className={classes}>{inner}</div>
+			)
+		}
 		return (
 			<button
 				type="button"
 				aria-label={`${name}: ${describe(selection.breaker)}`}
 				title={selection.breaker?.label ?? undefined}
-				onClick={() => onSelect?.(selection)}
+				onClick={() => onSelect(selection)}
 				className={cn(
-					'relative flex min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden rounded border-2 px-1 text-xs font-bold transition-colors',
-					'focus:ring-2 focus:ring-offset-2 focus:outline-none',
-					slotClasses(selection.breaker),
-					className,
+					classes,
+					'transition-colors focus:ring-2 focus:ring-offset-2 focus:outline-none',
+					slotHoverClasses(selection.breaker),
 				)}
 			>
 				{content}
@@ -110,7 +159,8 @@ export function PanelLayout({ panel, onSelect, className }: PanelLayoutProps) {
 
 	const breakerContent = (breaker: Breaker, slotLabel: string) => (
 		<span className="truncate">
-			{slotLabel} · {breaker.amperage}A
+			{slotLabel} ·{' '}
+			{onSelect || !breaker.label ? `${breaker.amperage}A` : breaker.label}
 			{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
 		</span>
 	)
