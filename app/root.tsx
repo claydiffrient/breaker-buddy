@@ -206,7 +206,8 @@ function App() {
 			optimizerEndpoint="/resources/images"
 			getSrc={getImgSrc}
 		>
-			<div className="flex min-h-screen flex-col justify-between">
+			{/* Room at the bottom for the mobile tab bar on pages that show it */}
+			<div className="flex min-h-screen flex-col justify-between max-sm:has-[[data-mobile-tab-bar]]:pb-16">
 				<header className="container py-6">
 					<nav className="flex flex-wrap items-center justify-between gap-4 sm:flex-nowrap md:gap-8">
 						<Logo />

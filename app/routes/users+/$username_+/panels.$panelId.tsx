@@ -494,7 +494,14 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 										>
 											Feeds {breaker.subpanel.label} →
 										</Link>
-									) : null}
+									) : (
+										<Link
+											to={`${panelsPath}/${panel.id}/breakers/${breaker.id}`}
+											className="text-primary block px-4 pb-3 text-sm font-medium"
+										>
+											Fixtures ({breaker.fixtures.length}) →
+										</Link>
+									)}
 								</li>
 							))}
 						</ul>
@@ -515,6 +522,11 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 					selection={selection.slot}
 					defaultBreakerSize={panel.defaultBreakerSize}
 					subpanelOptions={subpanelOptions}
+					breakerHref={
+						selection.slot.breaker
+							? `${panelsPath}/${panel.id}/breakers/${selection.slot.breaker.id}`
+							: undefined
+					}
 				/>
 			) : null}
 		</div>

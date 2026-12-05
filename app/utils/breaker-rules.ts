@@ -213,3 +213,14 @@ export function checkPanelDelete({
 	}
 	return null
 }
+
+/** "Slot 5A", "Slots 1–3": where a breaker sits, for headings and lists. */
+export function breakerSlotName(breaker: {
+	position: number
+	positionEnd: number | null
+	subPosition: string
+}) {
+	return breaker.positionEnd != null
+		? `Slots ${breaker.position}–${breaker.positionEnd}`
+		: `Slot ${breaker.position}${breaker.subPosition}`
+}

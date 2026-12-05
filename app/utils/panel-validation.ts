@@ -106,3 +106,26 @@ export type FieldErrors = Partial<Record<string, string[]>>
 export type FormResult =
 	| { status: 'error'; fieldErrors: FieldErrors; formErrors: string[] }
 	| { status: 'success' }
+
+export const FIXTURE_NAME_MAX = 100
+
+const fixtureName = z
+	.string({ error: 'Name is required' })
+	.trim()
+	.min(1, 'Name is required')
+	.max(FIXTURE_NAME_MAX, `Name must be ${FIXTURE_NAME_MAX} characters or less`)
+
+export const FixtureActionSchema = z.discriminatedUnion('intent', [
+	z.object({ intent: z.literal('create-fixture'), name: fixtureName }),
+	z.object({
+		intent: z.literal('update-fixture'),
+		fixtureId: z.string().min(1, 'Fixture ID is required'),
+		name: fixtureName,
+		// Moving the fixture to another of the user's breakers
+		breakerId: z.string().min(1, 'Choose a breaker'),
+	}),
+	z.object({
+		intent: z.literal('delete-fixture'),
+		fixtureId: z.string().min(1, 'Fixture ID is required'),
+	}),
+])
