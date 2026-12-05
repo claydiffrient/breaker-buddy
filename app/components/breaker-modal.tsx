@@ -53,28 +53,19 @@ export function BreakerModal({
 	const pendingIntent =
 		fetcher.state === 'idle' ? undefined : fetcher.formData?.get('intent')
 
-	const getTitle = () => {
-		if (isEditing) {
-			return isOccupied
-				? `Edit Breaker at Position ${position}`
-				: `Add Breaker at Position ${position}`
-		}
-		return `Add Breaker at Position ${position}`
-	}
-
-	const getDescription = () => {
-		if (isEditing && isOccupied) {
-			return 'Modify the breaker settings or remove it from this position.'
-		}
-		return 'Configure the breaker for this panel position.'
-	}
+	const title = isEditing
+		? `Edit Breaker at Position ${position}`
+		: `Add Breaker at Position ${position}`
+	const description = isEditing
+		? 'Modify the breaker settings or remove it from this position.'
+		: 'Configure the breaker for this panel position.'
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-[400px]">
 				<DialogHeader>
-					<DialogTitle>{getTitle()}</DialogTitle>
-					<DialogDescription>{getDescription()}</DialogDescription>
+					<DialogTitle>{title}</DialogTitle>
+					<DialogDescription>{description}</DialogDescription>
 				</DialogHeader>
 
 				<fetcher.Form method="post" className="space-y-4">
@@ -129,7 +120,7 @@ export function BreakerModal({
 					/>
 
 					<DialogFooter className="gap-2">
-						{isEditing && isOccupied && (
+						{isEditing && (
 							<StatusButton
 								type="submit"
 								name="intent"
