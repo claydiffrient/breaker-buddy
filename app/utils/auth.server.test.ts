@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { server } from '#tests/mocks'
 import { consoleWarn } from '#tests/setup/setup-test-env.ts'
 import {

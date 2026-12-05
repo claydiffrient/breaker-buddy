@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { getRequestUrl } from './misc.tsx'
 
 function pathOf(url: string) {
