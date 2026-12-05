@@ -1,146 +1,243 @@
+import { isTandem } from '#app/utils/breaker-rules.ts'
 import { cn } from '#app/utils/misc.tsx'
 
 export interface Breaker {
 	id: string
 	position: number
+	positionEnd: number | null
 	amperage: number
 	label: string | null
 	isOccupied: boolean
+	type: string
+	subPosition: string
+	subpanel: { id: string; label: string } | null
 }
 
 interface Panel {
 	id: string
 	label: string
-	orientation: string
-	rows: number
 	breakerCount: number
-	layout: string
 	defaultBreakerSize: number
 	breakers: Breaker[]
 }
 
+/** What was clicked: a slot, or one half of a tandem slot. */
+export interface SlotSelection {
+	position: number
+	subPosition: string
+	breaker?: Breaker
+	/** The other half of a tandem slot, when adding the second half */
+	partner?: Breaker
+}
+
 interface PanelLayoutProps {
 	panel: Panel
-	onBreakerClick?: (position: number, breaker?: Breaker) => void
+	onSelect?: (selection: SlotSelection) => void
 	className?: string
 }
 
-export function PanelLayout({
-	panel,
-	onBreakerClick,
-	className,
-}: PanelLayoutProps) {
-	// Create a map of breakers by position for quick lookup
-	const breakersByPosition = new Map<number, Breaker>()
-	panel.breakers.forEach((breaker) => {
-		breakersByPosition.set(breaker.position, breaker)
-	})
+const ROW_HEIGHT = 'h-12'
 
-	// Calculate panel layout - electrical panels are typically arranged in pairs
-	const totalSlots = panel.breakerCount
+function describe(breaker: Breaker | undefined) {
+	if (!breaker) return 'empty'
+	return [
+		`${breaker.amperage}A`,
+		breaker.label,
+		breaker.subpanel ? `feeds ${breaker.subpanel.label}` : null,
+		breaker.isOccupied ? 'occupied' : 'not occupied',
+	]
+		.filter(Boolean)
+		.join(', ')
+}
 
-	// Generate all positions
-	const leftPositions = []
-	const rightPositions = []
+function slotClasses(breaker: Breaker | undefined) {
+	if (!breaker) {
+		return 'border-dashed border-gray-500 bg-gray-700/60 text-gray-300 hover:bg-gray-600 focus:ring-gray-500'
+	}
+	if (breaker.type === 'SUBPANEL_FEEDER') {
+		return 'border-amber-600 bg-amber-500 text-amber-950 hover:bg-amber-400 focus:ring-amber-500'
+	}
+	return breaker.isOccupied
+		? 'border-red-600 bg-red-500 text-white hover:bg-red-600 focus:ring-red-500'
+		: 'border-gray-600 bg-gray-500 text-white hover:bg-gray-600 focus:ring-gray-500'
+}
 
-	// Electrical panels typically have odd numbers on left, even on right
-	for (let i = 1; i <= totalSlots; i++) {
-		if (i % 2 === 1) {
-			leftPositions.push(i)
-		} else {
-			rightPositions.push(i)
+export function PanelLayout({ panel, onSelect, className }: PanelLayoutProps) {
+	// Breakers by the slot they start in, and the slots covered by a 2-pole
+	// breaker's second pole
+	const byStart = new Map<number, Breaker[]>()
+	const secondPoleOf = new Map<number, Breaker>()
+	for (const breaker of panel.breakers) {
+		byStart.set(breaker.position, [
+			...(byStart.get(breaker.position) ?? []),
+			breaker,
+		])
+		if (breaker.positionEnd != null) {
+			secondPoleOf.set(breaker.positionEnd, breaker)
 		}
 	}
 
-	const renderBreakerSlot = (position: number, side: 'left' | 'right') => {
-		const breaker = breakersByPosition.get(position)
-		const isOccupied = breaker?.isOccupied || false
-		const amperage = breaker?.amperage ?? panel.defaultBreakerSize
-		const description = breaker
-			? [
-					`${breaker.amperage}A`,
-					breaker.label,
-					isOccupied ? 'occupied' : 'not occupied',
-				]
-					.filter(Boolean)
-					.join(', ')
-			: 'empty'
+	// Odd slots run down the left, even slots down the right
+	const leftPositions: number[] = []
+	const rightPositions: number[] = []
+	for (let i = 1; i <= panel.breakerCount; i++) {
+		;(i % 2 === 1 ? leftPositions : rightPositions).push(i)
+	}
 
+	const slotButton = (
+		selection: SlotSelection,
+		className: string,
+		content: React.ReactNode,
+	) => {
+		const name = `Slot ${selection.position}${selection.subPosition}`
 		return (
-			<div key={position} className="flex items-center gap-2">
-				{/* Amperage label on left side */}
-				{side === 'left' && (
-					<div className="text-muted-foreground w-8 text-center text-xs font-medium">
-						{amperage}A
-					</div>
+			<button
+				type="button"
+				aria-label={`${name}: ${describe(selection.breaker)}`}
+				title={selection.breaker?.label ?? undefined}
+				onClick={() => onSelect?.(selection)}
+				className={cn(
+					'relative flex min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden rounded border-2 px-1 text-xs font-bold transition-colors',
+					'focus:ring-2 focus:ring-offset-2 focus:outline-none',
+					slotClasses(selection.breaker),
+					className,
 				)}
-
-				{/* Breaker slot */}
-				<button
-					type="button"
-					aria-label={`Slot ${position}: ${description}`}
-					title={breaker?.label ?? undefined}
-					onClick={() => onBreakerClick?.(position, breaker)}
-					className={cn(
-						'relative flex h-12 w-16 items-center justify-center rounded border-2 text-sm font-bold text-white transition-all duration-200',
-						'hover:scale-105 focus:ring-2 focus:ring-offset-2 focus:outline-none',
-						isOccupied
-							? 'border-red-600 bg-red-500 hover:bg-red-600 focus:ring-red-500'
-							: 'border-gray-600 bg-gray-500 hover:bg-gray-600 focus:ring-gray-500',
-					)}
-				>
-					{isOccupied ? position : '[EMPTY]'}
-				</button>
-
-				{/* Bus bar (blue area) */}
-				<div className="h-12 flex-1 rounded border border-blue-700 bg-blue-600"></div>
-
-				{/* Amperage label on right side */}
-				{side === 'right' && (
-					<div className="text-muted-foreground w-8 text-center text-xs font-medium">
-						{amperage}A
-					</div>
-				)}
-			</div>
+			>
+				{content}
+			</button>
 		)
 	}
 
+	const breakerContent = (breaker: Breaker, slotLabel: string) => (
+		<span className="truncate">
+			{slotLabel} · {breaker.amperage}A
+			{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
+		</span>
+	)
+
+	const renderSlot = (position: number) => {
+		const starting = byStart.get(position) ?? []
+		const tandems = starting.filter((b) => isTandem(b.type))
+		const whole = starting.find((b) => !isTandem(b.type))
+
+		// Second pole of a breaker that starts in another slot
+		const spanning = secondPoleOf.get(position)
+		if (spanning && !whole && tandems.length === 0) {
+			// A 2-pole breaker directly above spans this row, drawn there
+			if (spanning.positionEnd === spanning.position + 2) return null
+			return slotButton(
+				{ position: spanning.position, subPosition: '', breaker: spanning },
+				ROW_HEIGHT,
+				<span className="truncate">
+					{position} · pole 2 of {spanning.position}
+				</span>,
+			)
+		}
+
+		if (tandems.length > 0) {
+			const vertical = tandems[0]!.type === 'TANDEM_VERTICAL'
+			const halves = (['A', 'B'] as const).map((half) => {
+				const breaker = tandems.find((b) => b.subPosition === half)
+				const partner = tandems.find((b) => b.subPosition !== half)
+				return slotButton(
+					{ position, subPosition: half, breaker, partner },
+					'',
+					breaker ? (
+						breakerContent(breaker, `${position}${half}`)
+					) : (
+						<span>{`${position}${half} empty`}</span>
+					),
+				)
+			})
+			return (
+				<div
+					className={cn(
+						'flex min-w-0 flex-1 gap-0.5',
+						ROW_HEIGHT,
+						vertical ? 'flex-col' : 'flex-row',
+					)}
+				>
+					{halves}
+				</div>
+			)
+		}
+
+		if (whole) {
+			const tall = whole.positionEnd === whole.position + 2
+			const across = whole.positionEnd != null && !tall
+			return slotButton(
+				{ position, subPosition: '', breaker: whole },
+				// A tall breaker fills its two-row wrapper
+				tall ? '' : ROW_HEIGHT,
+				breakerContent(
+					whole,
+					tall || across ? `${position}–${whole.positionEnd}` : `${position}`,
+				),
+			)
+		}
+
+		return slotButton(
+			{ position, subPosition: '' },
+			ROW_HEIGHT,
+			<span>{position} · empty</span>,
+		)
+	}
+
+	const renderColumn = (positions: number[], side: 'left' | 'right') => (
+		<div className="grid min-w-0 auto-rows-[3rem] gap-2">
+			{positions.map((position) => {
+				const slot = renderSlot(position)
+				if (!slot) return null
+				const tall = (byStart.get(position) ?? []).some(
+					(b) => b.positionEnd === b.position + 2,
+				)
+				return (
+					<div
+						key={position}
+						className={cn(
+							'flex min-w-0 items-stretch gap-2',
+							tall && 'row-span-2',
+							side === 'right' && 'flex-row-reverse',
+						)}
+					>
+						{slot}
+						<div className="w-3 shrink-0 rounded-sm bg-blue-600" />
+					</div>
+				)
+			})}
+		</div>
+	)
+
 	return (
 		<div className={cn('space-y-4', className)}>
-			<div className="flex items-center justify-between">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<h3 className="text-muted-foreground text-sm font-medium">
-					Electrical Panel Layout ({panel.breakerCount} circuits)
+					Electrical Panel Layout ({panel.breakerCount} slots)
 				</h3>
-				<div className="text-muted-foreground flex items-center gap-4 text-xs">
-					<div className="flex items-center gap-1">
-						<div className="h-3 w-3 rounded-sm bg-red-500"></div>
-						<span>Occupied</span>
-					</div>
-					<div className="flex items-center gap-1">
-						<div className="h-3 w-3 rounded-sm bg-gray-500"></div>
-						<span>Empty</span>
-					</div>
+				<div className="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
+					<Legend className="bg-red-500" label="Occupied" />
+					<Legend className="bg-gray-500" label="Not occupied" />
+					<Legend className="bg-amber-500" label="Feeder" />
+					<Legend className="border border-dashed bg-gray-700" label="Empty" />
 				</div>
 			</div>
 
-			{/* Panel container with dark background like real electrical panel */}
-			<div className="rounded-lg border-2 border-slate-700 bg-slate-800 p-6">
-				<div className="grid grid-cols-2 gap-4">
-					{/* Left side (odd positions) */}
-					<div className="space-y-2">
-						{leftPositions.map((position) =>
-							renderBreakerSlot(position, 'left'),
-						)}
-					</div>
-
-					{/* Right side (even positions) */}
-					<div className="space-y-2">
-						{rightPositions.map((position) =>
-							renderBreakerSlot(position, 'right'),
-						)}
-					</div>
+			{/* Dark background like a real panel; blue strips are the bus bars */}
+			<div className="rounded-lg border-2 border-slate-700 bg-slate-800 p-3 sm:p-6">
+				<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 sm:gap-4">
+					{renderColumn(leftPositions, 'left')}
+					{renderColumn(rightPositions, 'right')}
 				</div>
 			</div>
+		</div>
+	)
+}
+
+function Legend({ className, label }: { className: string; label: string }) {
+	return (
+		<div className="flex items-center gap-1">
+			<div className={cn('h-3 w-3 rounded-sm', className)} />
+			<span>{label}</span>
 		</div>
 	)
 }

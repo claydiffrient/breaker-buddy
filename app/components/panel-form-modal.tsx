@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Form, useActionData } from 'react-router'
+import { useFetcher } from 'react-router'
 import {
 	BREAKER_COUNTS,
 	DEFAULT_BREAKER_SIZES,
 	LAYOUTS,
 	PANEL_AMPERAGES,
 	PANEL_LABEL_MAX,
+	PANEL_LOCATION_MAX,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
 import { ErrorList, Field, SelectField } from './forms.tsx'
@@ -19,12 +20,42 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from './ui/dialog.tsx'
-import { Icon } from './ui/icon.tsx'
+import { StatusButton } from './ui/status-button.tsx'
 
-export function AddPanelModal() {
+export interface PanelFormValues {
+	label: string
+	location: string
+	orientation: string
+	rows: number
+	breakerCount: number
+	layout: string
+	panelAmperage: number
+	defaultBreakerSize: number
+}
+
+/**
+ * Creates a panel (posting to the panel list, which redirects to the new
+ * panel), or edits one when `panel` is given (posting to the panel's page).
+ */
+export function PanelFormModal({
+	panel,
+	action,
+	trigger,
+}: {
+	panel?: PanelFormValues
+	action?: string
+	trigger: React.ReactNode
+}) {
 	const [open, setOpen] = useState(false)
-	const actionData = useActionData<FormResult>()
-	const errors = actionData?.status === 'error' ? actionData : undefined
+	const fetcher = useFetcher<FormResult>()
+	const [dataAtOpen, setDataAtOpen] = useState<FormResult | undefined>()
+	// Only results from submissions made since this dialog opened count
+	const result = fetcher.data !== dataAtOpen ? fetcher.data : undefined
+	const errors = result?.status === 'error' ? result : undefined
+	const isEditing = !!panel
+	// Close once a submission from this dialog succeeds
+	const dialogOpen =
+		open && !(fetcher.state === 'idle' && result?.status === 'success')
 
 	const orientationOptions = [
 		{ value: 'vertical', label: 'Vertical' },
@@ -57,39 +88,57 @@ export function AddPanelModal() {
 	}))
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger asChild>
-				<Button>
-					<Icon name="plus" className="mr-2">
-						Add Panel
-					</Icon>
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-[500px]">
+		<Dialog
+			open={dialogOpen}
+			onOpenChange={(next) => {
+				if (next) setDataAtOpen(fetcher.data)
+				setOpen(next)
+			}}
+		>
+			<DialogTrigger asChild>{trigger}</DialogTrigger>
+			<DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[500px]">
 				<DialogHeader>
-					<DialogTitle>Add New Panel</DialogTitle>
+					<DialogTitle>
+						{isEditing ? 'Edit Panel' : 'Add New Panel'}
+					</DialogTitle>
 					<DialogDescription>
-						Create a new electrical panel. Fill in all the required information
-						below.
+						{isEditing
+							? 'Change the panel’s name, location or specifications.'
+							: 'Create a new electrical panel. Fill in all the required information below.'}
 					</DialogDescription>
 				</DialogHeader>
-				<Form method="post" className="space-y-4">
+				<fetcher.Form method="post" action={action} className="space-y-4">
+					{isEditing ? (
+						<input type="hidden" name="intent" value="update-panel" />
+					) : null}
 					<Field
-						labelProps={{ children: 'Panel Label' }}
+						labelProps={{ children: 'Name' }}
 						inputProps={{
 							name: 'label',
 							placeholder: 'e.g., Main Panel, Garage Panel',
 							required: true,
 							maxLength: PANEL_LABEL_MAX,
+							defaultValue: panel?.label,
 						}}
 						errors={errors?.fieldErrors.label}
+					/>
+
+					<Field
+						labelProps={{ children: 'Location (Optional)' }}
+						inputProps={{
+							name: 'location',
+							placeholder: 'e.g., Basement utility room, Garage',
+							maxLength: PANEL_LOCATION_MAX,
+							defaultValue: panel?.location,
+						}}
+						errors={errors?.fieldErrors.location}
 					/>
 
 					<SelectField
 						labelProps={{ children: 'Orientation' }}
 						selectProps={{
 							name: 'orientation',
-							defaultValue: 'vertical',
+							defaultValue: panel ? String(panel.orientation) : 'vertical',
 						}}
 						errors={errors?.fieldErrors.orientation}
 						options={orientationOptions}
@@ -100,7 +149,7 @@ export function AddPanelModal() {
 						labelProps={{ children: 'Rows' }}
 						selectProps={{
 							name: 'rows',
-							defaultValue: '2',
+							defaultValue: panel ? String(panel.rows) : '2',
 						}}
 						errors={errors?.fieldErrors.rows}
 						options={rowsOptions}
@@ -111,7 +160,7 @@ export function AddPanelModal() {
 						labelProps={{ children: 'Breaker Count' }}
 						selectProps={{
 							name: 'breakerCount',
-							defaultValue: '20',
+							defaultValue: panel ? String(panel.breakerCount) : '20',
 						}}
 						errors={errors?.fieldErrors.breakerCount}
 						options={breakerCountOptions}
@@ -122,7 +171,7 @@ export function AddPanelModal() {
 						labelProps={{ children: 'Layout' }}
 						selectProps={{
 							name: 'layout',
-							defaultValue: 'Odd | Even',
+							defaultValue: panel ? String(panel.layout) : 'Odd | Even',
 						}}
 						errors={errors?.fieldErrors.layout}
 						options={layoutOptions}
@@ -133,7 +182,7 @@ export function AddPanelModal() {
 						labelProps={{ children: 'Panel Amperage' }}
 						selectProps={{
 							name: 'panelAmperage',
-							defaultValue: '200',
+							defaultValue: panel ? String(panel.panelAmperage) : '200',
 						}}
 						errors={errors?.fieldErrors.panelAmperage}
 						options={panelAmperageOptions}
@@ -144,7 +193,7 @@ export function AddPanelModal() {
 						labelProps={{ children: 'Default Breaker Size' }}
 						selectProps={{
 							name: 'defaultBreakerSize',
-							defaultValue: '20',
+							defaultValue: panel ? String(panel.defaultBreakerSize) : '20',
 						}}
 						errors={errors?.fieldErrors.defaultBreakerSize}
 						options={defaultBreakerSizeOptions}
@@ -161,9 +210,15 @@ export function AddPanelModal() {
 						>
 							Cancel
 						</Button>
-						<Button type="submit">Create Panel</Button>
+						<StatusButton
+							type="submit"
+							status={fetcher.state === 'idle' ? 'idle' : 'pending'}
+							disabled={fetcher.state !== 'idle'}
+						>
+							{isEditing ? 'Save Changes' : 'Create Panel'}
+						</StatusButton>
 					</DialogFooter>
-				</Form>
+				</fetcher.Form>
 			</DialogContent>
 		</Dialog>
 	)

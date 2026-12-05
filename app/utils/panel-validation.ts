@@ -25,13 +25,10 @@ function oneOf<T extends number>(values: readonly T[], message: string) {
 
 export const PanelSchema = z.object({
 	label: z
-		.string({ error: 'Label is required' })
+		.string({ error: 'Name is required' })
 		.trim()
-		.min(1, 'Label is required')
-		.max(
-			PANEL_LABEL_MAX,
-			`Label must be ${PANEL_LABEL_MAX} characters or less`,
-		),
+		.min(1, 'Name is required')
+		.max(PANEL_LABEL_MAX, `Name must be ${PANEL_LABEL_MAX} characters or less`),
 	location: z
 		.string()
 		.trim()
