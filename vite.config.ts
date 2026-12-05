@@ -23,10 +23,11 @@ export default defineConfig((config) => ({
 		categories: {
 			correctness: 'warn',
 		},
-		// Type-aware rules only. Type errors are still reported by `npm run
-		// typecheck`, which runs React Router's typegen before tsc.
+		// Type errors are reported here too, so run React Router's typegen
+		// first (`npm run typecheck` does).
 		options: {
 			typeAware: true,
+			typeCheck: true,
 		},
 		env: {
 			builtin: true,
