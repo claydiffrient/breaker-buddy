@@ -288,17 +288,23 @@ export function PanelLayout({
 	const renderLine = () => (
 		<div className={cn(horizontal && 'overflow-x-auto')}>
 			<div
-				className={cn(
-					'flex gap-2',
-					horizontal ? 'w-max min-w-full flex-col' : 'flex-row',
-				)}
+				className={cn('flex gap-2', horizontal ? 'flex-col' : 'flex-row')}
+				// Narrow screens scroll the row rather than squeeze its slots
+				style={
+					horizontal
+						? { minWidth: `calc(${panel.breakerCount} * 5rem)` }
+						: undefined
+				}
 			>
 				<div
-					className={cn(
-						'grid min-w-0 flex-1 gap-2',
-						horizontal ? 'auto-cols-[minmax(4.5rem,1fr)] grid-flow-col' : '',
-						'auto-rows-[3rem]',
-					)}
+					className="grid min-w-0 flex-1 auto-rows-[3rem] gap-2"
+					style={
+						horizontal
+							? {
+									gridTemplateColumns: `repeat(${panel.breakerCount}, minmax(0, 1fr))`,
+								}
+							: undefined
+					}
 				>
 					{Array.from({ length: panel.breakerCount }, (_, i) => i + 1).map(
 						(position) => {
