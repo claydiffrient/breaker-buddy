@@ -350,7 +350,9 @@ test('The panel page shows its details, slots, and breakers', async ({
 	await expect(
 		page.getByRole('button', { name: 'Slot 1: 15A, not occupied' }),
 	).toBeVisible()
-	await expect(page.getByRole('button', { name: 'Slot 8: empty' })).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: 'Slot 8: empty' }),
+	).toBeVisible()
 
 	// The breaker list is sorted by position
 	const list = page.getByRole('heading', { name: 'Breakers' }).locator('..')

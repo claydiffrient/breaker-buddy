@@ -31,7 +31,11 @@ test('Users can update their basic info', async ({ page, login }) => {
 	await expect(page.getByRole('link', { name: newUserData.name })).toBeVisible()
 })
 
-test('Profile updates are validated', async ({ page, login, insertNewUser }) => {
+test('Profile updates are validated', async ({
+	page,
+	login,
+	insertNewUser,
+}) => {
 	const user = await login()
 	const otherUser = await insertNewUser()
 	await page.goto('/settings/profile')
