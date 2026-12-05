@@ -131,7 +131,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key:
+            playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: 📥 Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -178,8 +179,7 @@ jobs:
     name: 🔀 Auto-merge
     needs: [lint, build, vitest, playwright]
     if: >-
-      github.event_name == 'pull_request' &&
-      !github.event.pull_request.draft &&
+      github.event_name == 'pull_request' && !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
@@ -219,7 +219,9 @@ jobs:
     name: 📦 Prepare Container
     runs-on: ubuntu-24.04
     # only prepare a container for pushes (or the dispatch after an auto-merge)
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    if:
+      ${{ github.event_name == 'push' || github.event_name ==
+      'workflow_dispatch' }}
     steps:
       - name: ⬇️ Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -265,7 +267,9 @@ jobs:
     name: 🚀 Deploy
     runs-on: ubuntu-24.04
     needs: [lint, build, vitest, playwright, container]
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    if:
+      ${{ github.event_name == 'push' || github.event_name ==
+      'workflow_dispatch' }}
     steps:
       - name: ⬇️ Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
