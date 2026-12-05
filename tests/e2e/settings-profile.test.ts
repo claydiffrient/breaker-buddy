@@ -8,7 +8,7 @@ import { expect, test, createUser, waitFor } from '#tests/playwright-utils.ts'
 const CODE_REGEX = /Here's your verification code: (?<code>[\d\w]+)/
 
 test('Users can update their basic info', async ({ page, login }) => {
-	await login()
+	const user = await login()
 	await page.goto('/settings/profile')
 
 	const newUserData = createUser()
@@ -19,6 +19,54 @@ test('Users can update their basic info', async ({ page, login }) => {
 		.fill(newUserData.username)
 
 	await page.getByRole('button', { name: /^save/i }).click()
+
+	await expect
+		.poll(() =>
+			prisma.user.findUnique({
+				where: { id: user.id },
+				select: { name: true, username: true },
+			}),
+		)
+		.toEqual({ name: newUserData.name, username: newUserData.username })
+	await expect(page.getByRole('link', { name: newUserData.name })).toBeVisible()
+})
+
+test('Profile updates are validated', async ({
+	page,
+	login,
+	insertNewUser,
+}) => {
+	const user = await login()
+	const otherUser = await insertNewUser()
+	await page.goto('/settings/profile')
+
+	const username = page.getByRole('textbox', { name: /^username/i })
+	const save = page.getByRole('button', { name: /^save/i })
+
+	await username.fill('ab')
+	await save.click()
+	await expect(page.getByText('Username is too short')).toBeVisible()
+
+	await username.fill('no spaces!')
+	await save.click()
+	await expect(
+		page.getByText(
+			'Username can only include letters, numbers, and underscores',
+		),
+	).toBeVisible()
+
+	await username.fill(otherUser.username)
+	await save.click()
+	await expect(
+		page.getByText('A user already exists with this username'),
+	).toBeVisible()
+
+	expect(
+		await prisma.user.findUnique({
+			where: { id: user.id },
+			select: { username: true },
+		}),
+	).toEqual({ username: user.username })
 })
 
 test('Users can update their password', async ({ page, login }) => {

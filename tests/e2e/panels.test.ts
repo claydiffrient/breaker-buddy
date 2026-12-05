@@ -3,8 +3,26 @@ import {
 	createPanel,
 	createUser,
 	expect,
-	test,
+	test as base,
 } from '#tests/playwright-utils.ts'
+
+const test = base.extend<{
+	/** A second user, with no session, who owns data the logged-in user must not reach */
+	insertOtherUser(): Promise<{ id: string; username: string }>
+}>({
+	insertOtherUser: async ({}, use) => {
+		const ids: string[] = []
+		await use(async () => {
+			const user = await prisma.user.create({
+				data: createUser(),
+				select: { id: true, username: true },
+			})
+			ids.push(user.id)
+			return user
+		})
+		await prisma.user.deleteMany({ where: { id: { in: ids } } })
+	},
+})
 
 test('Users can create a panel', async ({ page, login }) => {
 	const user = await login()
@@ -169,61 +187,343 @@ test('Breaker positions must fall within the panel', async ({
 test('Users cannot change breakers on panels they do not own', async ({
 	page,
 	login,
+	insertOtherUser,
 }) => {
 	const user = await login()
 	const myPanel = await prisma.panel.create({
 		data: { ...createPanel(), ownerId: user.id },
 	})
 
-	const otherUser = await prisma.user.create({ data: createUser() })
-	try {
-		const otherPanel = await prisma.panel.create({
-			data: { ...createPanel(), ownerId: otherUser.id },
-		})
-		const otherBreaker = await prisma.breaker.create({
-			data: {
-				position: 1,
-				amperage: 20,
-				label: 'Not yours',
-				isOccupied: true,
-				panelId: otherPanel.id,
-			},
-		})
+	const otherUser = await insertOtherUser()
+	const otherPanel = await prisma.panel.create({
+		data: { ...createPanel(), ownerId: otherUser.id },
+	})
+	const otherBreaker = await prisma.breaker.create({
+		data: {
+			position: 1,
+			amperage: 20,
+			label: 'Not yours',
+			isOccupied: true,
+			panelId: otherPanel.id,
+		},
+	})
 
-		// Posting another user's breaker ID through your own panel
-		const updateResponse = await page.request.post(
-			`/users/${user.username}/panels/${myPanel.id}`,
-			{
-				form: {
-					intent: 'update',
-					breakerId: otherBreaker.id,
-					amperage: '100',
-					label: 'Changed',
-				},
+	// Posting another user's breaker ID through your own panel
+	const updateResponse = await page.request.post(
+		`/users/${user.username}/panels/${myPanel.id}`,
+		{
+			form: {
+				intent: 'update',
+				breakerId: otherBreaker.id,
+				amperage: '100',
+				label: 'Changed',
 			},
-		)
-		expect(updateResponse.status()).toBe(404)
+		},
+	)
+	expect(updateResponse.status()).toBe(404)
 
-		const deleteResponse = await page.request.post(
-			`/users/${user.username}/panels/${myPanel.id}`,
+	const deleteResponse = await page.request.post(
+		`/users/${user.username}/panels/${myPanel.id}`,
+		{ form: { intent: 'delete', breakerId: otherBreaker.id } },
+	)
+	expect(deleteResponse.status()).toBe(404)
+
+	// Posting directly to the other user's panel, under either username
+	for (const username of [user.username, otherUser.username]) {
+		const directDelete = await page.request.post(
+			`/users/${username}/panels/${otherPanel.id}`,
 			{ form: { intent: 'delete', breakerId: otherBreaker.id } },
 		)
-		expect(deleteResponse.status()).toBe(404)
+		expect(directDelete.status()).toBe(404)
 
-		// Posting directly to the other user's panel
-		const directResponse = await page.request.post(
-			`/users/${user.username}/panels/${otherPanel.id}`,
-			{ form: { intent: 'delete', breakerId: otherBreaker.id } },
+		const directCreate = await page.request.post(
+			`/users/${username}/panels/${otherPanel.id}`,
+			{ form: { intent: 'create', position: '2', amperage: '20' } },
 		)
-		expect(directResponse.status()).toBe(404)
-
-		expect(
-			await prisma.breaker.findUnique({
-				where: { id: otherBreaker.id },
-				select: { label: true, amperage: true },
-			}),
-		).toEqual({ label: 'Not yours', amperage: 20 })
-	} finally {
-		await prisma.user.delete({ where: { id: otherUser.id } })
+		expect(directCreate.status()).toBe(404)
 	}
+
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: otherPanel.id },
+			select: { label: true, amperage: true },
+		}),
+	).toEqual([{ label: 'Not yours', amperage: 20 }])
+})
+
+test('New users see an empty panel list', async ({ page, login }) => {
+	const user = await login()
+	await page.goto(`/users/${user.username}/panels`)
+
+	await expect(page.getByText('No panels created yet')).toBeVisible()
+})
+
+test('The panel list shows only your panels and opens one', async ({
+	page,
+	login,
+	insertOtherUser,
+}) => {
+	const user = await login()
+	const older = await prisma.panel.create({
+		data: { ...createPanel(), label: 'Garage Panel', ownerId: user.id },
+	})
+	await prisma.panel.create({
+		data: {
+			...createPanel(),
+			label: 'Main Panel',
+			breakerCount: 42,
+			panelAmperage: 225,
+			ownerId: user.id,
+		},
+	})
+	const otherUser = await insertOtherUser()
+	await prisma.panel.create({
+		data: { ...createPanel(), label: 'Neighbor Panel', ownerId: otherUser.id },
+	})
+	// Touch the older panel so it sorts first (most recently updated)
+	await prisma.panel.update({
+		where: { id: older.id },
+		data: { label: 'Garage Subpanel' },
+	})
+
+	await page.goto(`/users/${user.username}/panels`)
+
+	const cards = page.getByRole('link', { name: /click to manage breakers/i })
+	await expect(cards).toHaveCount(2)
+	await expect(cards.nth(0)).toContainText('Garage Subpanel')
+	await expect(cards.nth(1)).toContainText('Main Panel')
+	await expect(cards.nth(1)).toContainText('42 breakers')
+	await expect(cards.nth(1)).toContainText('225 amps')
+	await expect(page.getByText('Neighbor Panel')).toHaveCount(0)
+
+	await cards.nth(0).click()
+	await expect(page).toHaveURL(`/users/${user.username}/panels/${older.id}`)
+	await expect(
+		page.getByRole('heading', { name: 'Garage Subpanel' }),
+	).toBeVisible()
+
+	await page.getByRole('link', { name: /back to panels/i }).click()
+	await expect(page).toHaveURL(`/users/${user.username}/panels`)
+})
+
+test('The panel page shows its details, slots, and breakers', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			label: 'Basement Panel',
+			orientation: 'horizontal',
+			rows: 1,
+			breakerCount: 8,
+			layout: 'Odd | Even',
+			panelAmperage: 150,
+			defaultBreakerSize: 15,
+			ownerId: user.id,
+			breakers: {
+				create: [
+					{ position: 3, amperage: 30, label: 'Dryer', isOccupied: true },
+					{ position: 1, amperage: 15, isOccupied: false },
+				],
+			},
+		},
+	})
+
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	await expect(
+		page.getByRole('heading', { name: 'Basement Panel' }),
+	).toBeVisible()
+	const info = page
+		.getByRole('heading', { name: 'Panel Information' })
+		.locator('..')
+	await expect(info).toContainText('horizontal')
+	await expect(info).toContainText('150 amps')
+	await expect(info).toContainText('15 amps')
+
+	// Every slot is rendered, filled or empty
+	await expect(page.getByRole('button', { name: /^Slot \d+:/ })).toHaveCount(8)
+	await expect(
+		page.getByRole('button', { name: 'Slot 3: 30A, Dryer, occupied' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: 'Slot 1: 15A, not occupied' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: 'Slot 8: empty' }),
+	).toBeVisible()
+
+	// The breaker list is sorted by position
+	const list = page.getByRole('heading', { name: 'Breakers' }).locator('..')
+	await expect(list.getByRole('listitem')).toHaveText([
+		/Slot 1.*15A · Not occupied/,
+		/Slot 3 · Dryer.*30A · Occupied/,
+	])
+})
+
+test('The add panel form shows validation errors', async ({ page, login }) => {
+	const user = await login()
+	await page.goto(`/users/${user.username}/panels`)
+
+	await page.getByRole('button', { name: /add panel/i }).click()
+	const dialog = page.getByRole('dialog', { name: 'Add New Panel' })
+	// Whitespace gets past the browser's required check but not the server's
+	await dialog.getByRole('textbox', { name: /panel label/i }).fill('   ')
+	await dialog.getByRole('button', { name: /create panel/i }).click()
+
+	await expect(dialog.getByText('Label is required')).toBeVisible()
+	expect(await prisma.panel.count({ where: { ownerId: user.id } })).toBe(0)
+})
+
+test('Cancelling the add panel form creates nothing', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	await page.goto(`/users/${user.username}/panels`)
+
+	await page.getByRole('button', { name: /add panel/i }).click()
+	const dialog = page.getByRole('dialog', { name: 'Add New Panel' })
+	await dialog.getByRole('textbox', { name: /panel label/i }).fill('Nope')
+	await dialog.getByRole('button', { name: /cancel/i }).click()
+
+	await expect(dialog).toBeHidden()
+	expect(await prisma.panel.count({ where: { ownerId: user.id } })).toBe(0)
+})
+
+test('Panel labels over the length limit are rejected', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+
+	const response = await page.request.post(
+		`/users/${user.username}/panels?index`,
+		{
+			form: {
+				label: 'x'.repeat(101),
+				orientation: 'vertical',
+				rows: '2',
+				breakerCount: '20',
+				layout: 'Odd | Even',
+				panelAmperage: '200',
+				defaultBreakerSize: '20',
+			},
+			maxRedirects: 0,
+		},
+	)
+
+	expect(response.status()).toBe(400)
+	expect(await prisma.panel.count({ where: { ownerId: user.id } })).toBe(0)
+})
+
+test('A slot can only hold one breaker', async ({ page, login }) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: { create: { position: 5, amperage: 20, label: 'First' } },
+		},
+	})
+
+	const response = await page.request.post(
+		`/users/${user.username}/panels/${panel.id}`,
+		{ form: { intent: 'create', position: '5', amperage: '30' } },
+	)
+
+	expect(response.status()).toBe(409)
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: panel.id },
+			select: { label: true, amperage: true },
+		}),
+	).toEqual([{ label: 'First', amperage: 20 }])
+})
+
+test('Breakers with an unsupported amperage are rejected', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: { create: { position: 1, amperage: 20 } },
+		},
+		include: { breakers: true },
+	})
+	const [breaker] = panel.breakers
+
+	const createResponse = await page.request.post(
+		`/users/${user.username}/panels/${panel.id}`,
+		{ form: { intent: 'create', position: '2', amperage: '35' } },
+	)
+	expect(createResponse.status()).toBe(400)
+
+	const updateResponse = await page.request.post(
+		`/users/${user.username}/panels/${panel.id}`,
+		{ form: { intent: 'update', breakerId: breaker!.id, amperage: '9000' } },
+	)
+	expect(updateResponse.status()).toBe(400)
+
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: panel.id },
+			select: { position: true, amperage: true },
+		}),
+	).toEqual([{ position: 1, amperage: 20 }])
+})
+
+test('Users cannot view panels they do not own', async ({
+	page,
+	login,
+	insertOtherUser,
+}) => {
+	const user = await login()
+	const otherUser = await insertOtherUser()
+	const otherPanel = await prisma.panel.create({
+		data: { ...createPanel(), label: 'Private Panel', ownerId: otherUser.id },
+	})
+
+	for (const path of [
+		`/users/${user.username}/panels/${otherPanel.id}`,
+		`/users/${otherUser.username}/panels/${otherPanel.id}`,
+		`/users/${otherUser.username}/panels`,
+	]) {
+		const response = await page.goto(path)
+		expect(response?.status(), path).toBe(404)
+		await expect(page.getByText('Private Panel')).toHaveCount(0)
+	}
+})
+
+test('Signed-out visitors cannot change breakers', async ({
+	page,
+	insertOtherUser,
+}) => {
+	const owner = await insertOtherUser()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			ownerId: owner.id,
+			breakers: { create: { position: 1, amperage: 20, label: 'Kept' } },
+		},
+		include: { breakers: true },
+	})
+	const path = `/users/${owner.username}/panels/${panel.id}`
+
+	const deleteResponse = await page.request.post(path, {
+		form: { intent: 'delete', breakerId: panel.breakers[0]!.id },
+		maxRedirects: 0,
+	})
+	expect(deleteResponse.status()).toBe(302)
+	expect(deleteResponse.headers()['location']).toMatch(/^\/login\?/)
+
+	expect(
+		await prisma.breaker.count({ where: { panelId: panel.id, label: 'Kept' } }),
+	).toBe(1)
 })
