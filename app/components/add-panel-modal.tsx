@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { Form } from 'react-router'
+import { Form, useActionData } from 'react-router'
+import {
+	BREAKER_COUNTS,
+	DEFAULT_BREAKER_SIZES,
+	LAYOUTS,
+	PANEL_AMPERAGES,
+	PANEL_LABEL_MAX,
+	type FormResult,
+} from '#app/utils/panel-validation.ts'
+import { ErrorList, Field, SelectField } from './forms.tsx'
 import { Button } from './ui/button.tsx'
 import {
 	Dialog,
@@ -11,10 +20,11 @@ import {
 	DialogTrigger,
 } from './ui/dialog.tsx'
 import { Icon } from './ui/icon.tsx'
-import { Field, SelectField } from './forms.tsx'
 
 export function AddPanelModal() {
 	const [open, setOpen] = useState(false)
+	const actionData = useActionData<FormResult>()
+	const errors = actionData?.status === 'error' ? actionData : undefined
 
 	const orientationOptions = [
 		{ value: 'vertical', label: 'Vertical' },
@@ -26,39 +36,25 @@ export function AddPanelModal() {
 		{ value: '2', label: '2 Rows' },
 	]
 
-	const breakerCountOptions = [
-		{ value: '2', label: '2' },
-		{ value: '4', label: '4' },
-		{ value: '6', label: '6' },
-		{ value: '8', label: '8' },
-		{ value: '10', label: '10' },
-		{ value: '12', label: '12' },
-		{ value: '16', label: '16' },
-		{ value: '20', label: '20' },
-		{ value: '24', label: '24' },
-		{ value: '30', label: '30' },
-		{ value: '40', label: '40' },
-		{ value: '42', label: '42' },
-	]
+	const breakerCountOptions = BREAKER_COUNTS.map((count) => ({
+		value: String(count),
+		label: String(count),
+	}))
 
-	const panelAmperageOptions = [
-		{ value: '100', label: '100 Amps' },
-		{ value: '125', label: '125 Amps' },
-		{ value: '150', label: '150 Amps' },
-		{ value: '200', label: '200 Amps' },
-		{ value: '225', label: '225 Amps' },
-		{ value: '400', label: '400 Amps' },
-	]
+	const panelAmperageOptions = PANEL_AMPERAGES.map((amps) => ({
+		value: String(amps),
+		label: `${amps} Amps`,
+	}))
 
-	const defaultBreakerSizeOptions = [
-		{ value: '15', label: '15 Amps' },
-		{ value: '20', label: '20 Amps' },
-		{ value: '25', label: '25 Amps' },
-		{ value: '30', label: '30 Amps' },
-		{ value: '40', label: '40 Amps' },
-		{ value: '50', label: '50 Amps' },
-		{ value: '60', label: '60 Amps' },
-	]
+	const defaultBreakerSizeOptions = DEFAULT_BREAKER_SIZES.map((amps) => ({
+		value: String(amps),
+		label: `${amps} Amps`,
+	}))
+
+	const layoutOptions = LAYOUTS.map((layout) => ({
+		value: layout,
+		label: layout,
+	}))
 
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
@@ -84,7 +80,9 @@ export function AddPanelModal() {
 							name: 'label',
 							placeholder: 'e.g., Main Panel, Garage Panel',
 							required: true,
+							maxLength: PANEL_LABEL_MAX,
 						}}
+						errors={errors?.fieldErrors.label}
 					/>
 
 					<SelectField
@@ -93,6 +91,7 @@ export function AddPanelModal() {
 							name: 'orientation',
 							defaultValue: 'vertical',
 						}}
+						errors={errors?.fieldErrors.orientation}
 						options={orientationOptions}
 						placeholder="Select orientation"
 					/>
@@ -103,6 +102,7 @@ export function AddPanelModal() {
 							name: 'rows',
 							defaultValue: '2',
 						}}
+						errors={errors?.fieldErrors.rows}
 						options={rowsOptions}
 						placeholder="Select number of rows"
 					/>
@@ -113,6 +113,7 @@ export function AddPanelModal() {
 							name: 'breakerCount',
 							defaultValue: '20',
 						}}
+						errors={errors?.fieldErrors.breakerCount}
 						options={breakerCountOptions}
 						placeholder="Select breaker count"
 					/>
@@ -123,7 +124,8 @@ export function AddPanelModal() {
 							name: 'layout',
 							defaultValue: 'Odd | Even',
 						}}
-						options={[{ value: 'Odd | Even', label: 'Odd | Even' }]}
+						errors={errors?.fieldErrors.layout}
+						options={layoutOptions}
 						placeholder="Select layout"
 					/>
 
@@ -133,6 +135,7 @@ export function AddPanelModal() {
 							name: 'panelAmperage',
 							defaultValue: '200',
 						}}
+						errors={errors?.fieldErrors.panelAmperage}
 						options={panelAmperageOptions}
 						placeholder="Select panel amperage"
 					/>
@@ -143,9 +146,12 @@ export function AddPanelModal() {
 							name: 'defaultBreakerSize',
 							defaultValue: '20',
 						}}
+						errors={errors?.fieldErrors.defaultBreakerSize}
 						options={defaultBreakerSizeOptions}
 						placeholder="Select default breaker size"
 					/>
+
+					<ErrorList errors={errors?.formErrors} />
 
 					<DialogFooter>
 						<Button

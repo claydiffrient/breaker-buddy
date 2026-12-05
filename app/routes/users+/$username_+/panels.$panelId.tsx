@@ -1,11 +1,17 @@
 import { useState } from 'react'
-import { data, redirect, Link } from 'react-router'
-import { z } from 'zod'
+import { data, Link, useFetcher } from 'react-router'
 import { BreakerModal } from '#app/components/breaker-modal.tsx'
-import { PanelLayout } from '#app/components/panel-layout.tsx'
+import {
+	PanelLayout,
+	type Breaker as BreakerData,
+} from '#app/components/panel-layout.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
+import {
+	getBreakerSchema,
+	type FormResult,
+} from '#app/utils/panel-validation.ts'
 import { type Route } from './+types/panels.$panelId.ts'
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -32,109 +38,114 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	return data({ panel, username: params.username })
 }
 
-const BreakerSchema = z.object({
-	position: z.coerce.number().min(1),
-	label: z.string().optional(),
-	amperage: z.coerce.number().min(15).max(100),
-	isOccupied: z.boolean().optional().default(false),
-	intent: z.enum(['create', 'update', 'delete']),
-	breakerId: z.string().optional(),
-})
-
 export async function action({ request, params }: Route.ActionArgs) {
 	const userId = await requireUserId(request)
 	const formData = await request.formData()
 
 	// Verify panel ownership
 	const panel = await prisma.panel.findFirst({
-		where: {
-			id: params.panelId,
-			ownerId: userId,
-		},
+		where: { id: params.panelId, ownerId: userId },
+		select: { id: true, breakerCount: true },
 	})
 
 	if (!panel) {
 		throw new Response('Panel not found', { status: 404 })
 	}
 
-	const submission = BreakerSchema.safeParse({
-		position: formData.get('position'),
-		label: formData.get('label') || undefined,
-		amperage: formData.get('amperage'),
+	const submission = getBreakerSchema(panel.breakerCount).safeParse({
+		...Object.fromEntries(formData),
 		isOccupied: formData.get('isOccupied') === 'on',
-		intent: formData.get('intent'),
-		breakerId: formData.get('breakerId') || undefined,
 	})
 
 	if (!submission.success) {
-		return data({ error: 'Invalid form data' }, { status: 400 })
+		const { fieldErrors, formErrors } = submission.error.flatten()
+		return data(
+			{ status: 'error', fieldErrors, formErrors } satisfies FormResult,
+			{ status: 400 },
+		)
 	}
 
-	const { position, label, amperage, isOccupied, intent, breakerId } =
-		submission.data
-
-	try {
-		switch (intent) {
-			case 'create': {
-				await prisma.breaker.create({
-					data: {
-						position,
-						label: label || null,
-						amperage,
-						isOccupied,
-						panelId: params.panelId,
-					},
-				})
-				break
+	const input = submission.data
+	switch (input.intent) {
+		case 'create': {
+			const existing = await prisma.breaker.findUnique({
+				where: {
+					panelId_position: { panelId: panel.id, position: input.position },
+				},
+				select: { id: true },
+			})
+			if (existing) {
+				return formError('There is already a breaker in this slot', 409)
 			}
-			case 'update': {
-				if (!breakerId) {
-					return data(
-						{ error: 'Breaker ID required for update' },
-						{ status: 400 },
-					)
-				}
-				await prisma.breaker.update({
-					where: { id: breakerId },
-					data: {
-						label: label || null,
-						amperage,
-						isOccupied,
-					},
-				})
-				break
-			}
-			case 'delete': {
-				if (!breakerId) {
-					return data(
-						{ error: 'Breaker ID required for delete' },
-						{ status: 400 },
-					)
-				}
-				await prisma.breaker.delete({
-					where: { id: breakerId },
-				})
-				break
-			}
+			await prisma.breaker.create({
+				data: {
+					position: input.position,
+					label: input.label,
+					amperage: input.amperage,
+					isOccupied: input.isOccupied,
+					panelId: panel.id,
+				},
+			})
+			break
 		}
-	} catch (error) {
-		console.error('Breaker operation failed:', error)
-		return data({ error: 'Operation failed' }, { status: 500 })
+		case 'update': {
+			// Scope by panel so a breaker ID from another panel can't be changed
+			const { count } = await prisma.breaker.updateMany({
+				where: { id: input.breakerId, panelId: panel.id },
+				data: {
+					label: input.label,
+					amperage: input.amperage,
+					isOccupied: input.isOccupied,
+				},
+			})
+			if (count === 0) return formError('Breaker not found', 404)
+			break
+		}
+		case 'delete': {
+			const { count } = await prisma.breaker.deleteMany({
+				where: { id: input.breakerId, panelId: panel.id },
+			})
+			if (count === 0) return formError('Breaker not found', 404)
+			break
+		}
 	}
 
-	return redirect(`/users/${params.username}/panels/${params.panelId}`)
+	return data({ status: 'success' } satisfies FormResult)
+}
+
+function formError(message: string, status: number) {
+	return data(
+		{
+			status: 'error',
+			fieldErrors: {},
+			formErrors: [message],
+		} satisfies FormResult,
+		{ status },
+	)
 }
 
 export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 	const { panel } = loaderData
-	const [modalOpen, setModalOpen] = useState(false)
-	const [selectedPosition, setSelectedPosition] = useState<number>(1)
-	const [selectedBreaker, setSelectedBreaker] = useState<any>(undefined)
+	const fetcher = useFetcher<FormResult>()
+	const [selection, setSelection] = useState<{
+		position: number
+		breaker?: BreakerData
+		// The fetcher result present when the modal opened, so only results of
+		// submissions made from this modal session affect it
+		dataAtOpen: FormResult | undefined
+	} | null>(null)
 
-	const handleBreakerClick = (position: number, breaker?: any) => {
-		setSelectedPosition(position)
-		setSelectedBreaker(breaker)
-		setModalOpen(true)
+	const result =
+		selection && fetcher.data !== selection.dataAtOpen
+			? fetcher.data
+			: undefined
+	// Close once a submission from this modal succeeds
+	const modalOpen =
+		selection !== null &&
+		!(fetcher.state === 'idle' && result?.status === 'success')
+
+	const handleBreakerClick = (position: number, breaker?: BreakerData) => {
+		setSelection({ position, breaker, dataAtOpen: fetcher.data })
 	}
 
 	return (
@@ -231,13 +242,21 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 				</div>
 			</div>
 
-			<BreakerModal
-				open={modalOpen}
-				onOpenChange={setModalOpen}
-				position={selectedPosition}
-				breaker={selectedBreaker}
-				defaultBreakerSize={panel.defaultBreakerSize}
-			/>
+			{selection ? (
+				<BreakerModal
+					// Remount per slot so form defaults match the selected breaker
+					key={`${selection.position}-${selection.breaker?.id ?? 'new'}`}
+					open={modalOpen}
+					onOpenChange={(open) => {
+						if (!open) setSelection(null)
+					}}
+					fetcher={fetcher}
+					result={result?.status === 'error' ? result : undefined}
+					position={selection.position}
+					breaker={selection.breaker}
+					defaultBreakerSize={panel.defaultBreakerSize}
+				/>
+			) : null}
 		</div>
 	)
 }

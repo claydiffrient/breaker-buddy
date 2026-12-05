@@ -1,6 +1,6 @@
 import { cn } from '#app/utils/misc.tsx'
 
-interface Breaker {
+export interface Breaker {
 	id: string
 	position: number
 	amperage: number
