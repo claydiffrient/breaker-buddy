@@ -128,6 +128,12 @@ export function createBreaker() {
 
 export function createFixture() {
 	return {
-		// Additional fixture fields will be added in future phases
+		name: faker.helpers.arrayElement([
+			'Kitchen outlets',
+			'Porch light',
+			'Dishwasher',
+			'Garage door opener',
+			'Bathroom fan',
+		]),
 	}
 }

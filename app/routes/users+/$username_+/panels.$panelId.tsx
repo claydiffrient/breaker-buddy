@@ -8,6 +8,12 @@ import {
 } from '#app/components/panel-layout.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
+import {
+	checkFeeder,
+	checkPlacement,
+	isTwoPole,
+	secondPoleSlot,
+} from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import {
 	getBreakerSchema,
@@ -67,51 +73,161 @@ export async function action({ request, params }: Route.ActionArgs) {
 	}
 
 	const input = submission.data
-	switch (input.intent) {
-		case 'create': {
-			const existing = await prisma.breaker.findUnique({
-				where: {
-					panelId_position: { panelId: panel.id, position: input.position },
-				},
-				select: { id: true },
-			})
-			if (existing) {
-				return formError('There is already a breaker in this slot', 409)
-			}
+	if (input.intent === 'delete') {
+		const { count } = await prisma.breaker.deleteMany({
+			where: { id: input.breakerId, panelId: panel.id },
+		})
+		if (count === 0) return formError('Breaker not found', 404)
+		return data({ status: 'success' } satisfies FormResult)
+	}
+
+	const existing =
+		input.intent === 'update'
+			? await prisma.breaker.findFirst({
+					// Scope by panel so a breaker ID from another panel can't be changed
+					where: { id: input.breakerId, panelId: panel.id },
+					select: {
+						id: true,
+						type: true,
+						position: true,
+						positionEnd: true,
+						_count: { select: { fixtures: true } },
+					},
+				})
+			: null
+	if (input.intent === 'update' && !existing) {
+		return formError('Breaker not found', 404)
+	}
+
+	const position =
+		input.intent === 'create' ? input.position : (existing?.position ?? 0)
+	const twoPole = isTwoPole(input.type)
+	const placement = {
+		id: existing?.id,
+		type: input.type,
+		position,
+		// A breaker that already spans two slots keeps its second slot, so
+		// imported breakers aren't moved
+		positionEnd: twoPole
+			? existing && isTwoPole(existing.type) && existing.positionEnd != null
+				? existing.positionEnd
+				: secondPoleSlot(position)
+			: null,
+		subPosition: input.subPosition,
+	}
+
+	const others = await prisma.breaker.findMany({
+		where: { panelId: panel.id },
+		select: {
+			id: true,
+			type: true,
+			position: true,
+			positionEnd: true,
+			subPosition: true,
+		},
+	})
+	const placementError = checkPlacement({
+		breaker: placement,
+		others,
+		breakerCount: panel.breakerCount,
+	})
+	if (placementError) return formError(placementError, 409)
+
+	const feederError = await checkFeederForOwner({
+		userId,
+		panelId: panel.id,
+		type: input.type,
+		subpanelId: input.subpanelId,
+		breakerId: existing?.id,
+		fixtureCount: existing?._count.fixtures ?? 0,
+	})
+	if (feederError) return formError(feederError, 400)
+
+	const fields = {
+		label: input.label,
+		amperage: input.amperage,
+		isOccupied: input.isOccupied,
+		type: input.type,
+		poles: twoPole ? 2 : 1,
+		positionEnd: placement.positionEnd,
+		subPosition: placement.subPosition,
+		subpanelId: input.subpanelId,
+	}
+	try {
+		if (existing) {
+			await prisma.breaker.update({ where: { id: existing.id }, data: fields })
+		} else {
 			await prisma.breaker.create({
-				data: {
-					position: input.position,
-					label: input.label,
-					amperage: input.amperage,
-					isOccupied: input.isOccupied,
-					panelId: panel.id,
-				},
+				data: { ...fields, position, panelId: panel.id },
 			})
-			break
 		}
-		case 'update': {
-			// Scope by panel so a breaker ID from another panel can't be changed
-			const { count } = await prisma.breaker.updateMany({
-				where: { id: input.breakerId, panelId: panel.id },
-				data: {
-					label: input.label,
-					amperage: input.amperage,
-					isOccupied: input.isOccupied,
-				},
-			})
-			if (count === 0) return formError('Breaker not found', 404)
-			break
+	} catch (error) {
+		// Another request took the slot (or the subpanel) between check and write
+		if (isUniqueConstraintError(error)) {
+			return formError('That slot was just taken; refresh and try again', 409)
 		}
-		case 'delete': {
-			const { count } = await prisma.breaker.deleteMany({
-				where: { id: input.breakerId, panelId: panel.id },
-			})
-			if (count === 0) return formError('Breaker not found', 404)
-			break
-		}
+		throw error
 	}
 
 	return data({ status: 'success' } satisfies FormResult)
+}
+
+async function checkFeederForOwner({
+	userId,
+	panelId,
+	type,
+	subpanelId,
+	breakerId,
+	fixtureCount,
+}: {
+	userId: string
+	panelId: string
+	type: string
+	subpanelId: string | null
+	breakerId?: string
+	fixtureCount: number
+}) {
+	if (type !== 'SUBPANEL_FEEDER' && !fixtureCount) {
+		return checkFeeder({
+			type,
+			panelId,
+			subpanelId,
+			ownedPanelIds: new Set(),
+			feeds: new Map(),
+		})
+	}
+	const [ownedPanels, feeders] = await Promise.all([
+		prisma.panel.findMany({ where: { ownerId: userId }, select: { id: true } }),
+		prisma.breaker.findMany({
+			where: { panel: { ownerId: userId }, subpanelId: { not: null } },
+			select: { id: true, panelId: true, subpanelId: true },
+		}),
+	])
+	const feeds = new Map<string, string>()
+	for (const feeder of feeders) {
+		if (feeder.subpanelId && feeder.id !== breakerId) {
+			feeds.set(feeder.subpanelId, feeder.panelId)
+		}
+	}
+	return checkFeeder({
+		type,
+		panelId,
+		subpanelId,
+		ownedPanelIds: new Set(ownedPanels.map((p) => p.id)),
+		feeds,
+		feederIdForSubpanel: feeders.find((f) => f.subpanelId === subpanelId)?.id,
+		breakerId,
+		fixtureCount,
+	})
+}
+
+function isUniqueConstraintError(error: unknown) {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		'code' in error &&
+		error.code === 'P2002'
+	)
 }
 
 function formError(message: string, status: number) {

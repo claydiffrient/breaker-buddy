@@ -365,4 +365,54 @@ describe('Panel Model', () => {
 		expect(deletedBreaker).toBeNull()
 		expect(deletedFixture).toBeNull()
 	})
+
+	test('a slot holds one whole breaker or the two halves of a tandem', async () => {
+		const panel = await prisma.panel.create({
+			data: { ...createPanel(), breakerCount: 20, ownerId: userId },
+		})
+		const breaker = (position: number, subPosition = '') => ({
+			panelId: panel.id,
+			position,
+			amperage: 20,
+			subPosition,
+			type: subPosition ? 'TANDEM_VERTICAL' : 'SINGLE_POLE',
+		})
+
+		await prisma.breaker.create({ data: breaker(1) })
+		await expect(prisma.breaker.create({ data: breaker(1) })).rejects.toThrow(
+			/Unique constraint/,
+		)
+
+		await prisma.breaker.create({ data: breaker(3, 'A') })
+		await prisma.breaker.create({ data: breaker(3, 'B') })
+		await expect(
+			prisma.breaker.create({ data: breaker(3, 'A') }),
+		).rejects.toThrow(/Unique constraint/)
+	})
+
+	test('deleting a subpanel disconnects its feeder breaker', async () => {
+		const main = await prisma.panel.create({
+			data: { ...createPanel(), breakerCount: 20, ownerId: userId },
+		})
+		const garage = await prisma.panel.create({
+			data: { ...createPanel(), ownerId: userId },
+		})
+		const feeder = await prisma.breaker.create({
+			data: {
+				panelId: main.id,
+				position: 1,
+				positionEnd: 3,
+				poles: 2,
+				amperage: 60,
+				type: 'SUBPANEL_FEEDER',
+				subpanelId: garage.id,
+			},
+		})
+
+		await prisma.panel.delete({ where: { id: garage.id } })
+
+		expect(
+			await prisma.breaker.findUnique({ where: { id: feeder.id } }),
+		).toMatchObject({ subpanelId: null })
+	})
 })

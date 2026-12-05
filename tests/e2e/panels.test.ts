@@ -443,6 +443,98 @@ test('A slot can only hold one breaker', async ({ page, login }) => {
 	).toEqual([{ label: 'First', amperage: 20 }])
 })
 
+test('A double-pole breaker takes the slot below it', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: { ...createPanel(), breakerCount: 20, ownerId: user.id },
+	})
+	const path = `/users/${user.username}/panels/${panel.id}`
+
+	const created = await page.request.post(path, {
+		form: {
+			intent: 'create',
+			position: '1',
+			amperage: '30',
+			type: 'DOUBLE_POLE',
+		},
+	})
+	expect(created.status()).toBe(200)
+
+	const blocked = await page.request.post(path, {
+		form: { intent: 'create', position: '3', amperage: '20' },
+	})
+	expect(blocked.status()).toBe(409)
+
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: panel.id },
+			select: { position: true, positionEnd: true, poles: true, type: true },
+		}),
+	).toEqual([{ position: 1, positionEnd: 3, poles: 2, type: 'DOUBLE_POLE' }])
+})
+
+test('Tandem halves share a slot', async ({ page, login }) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: { ...createPanel(), breakerCount: 20, ownerId: user.id },
+	})
+	const path = `/users/${user.username}/panels/${panel.id}`
+	const tandem = (subPosition: string) =>
+		page.request.post(path, {
+			form: {
+				intent: 'create',
+				position: '4',
+				amperage: '15',
+				type: 'TANDEM_VERTICAL',
+				subPosition,
+			},
+		})
+
+	expect((await tandem('A')).status()).toBe(200)
+	expect((await tandem('B')).status()).toBe(200)
+	expect((await tandem('A')).status()).toBe(409)
+	expect(await prisma.breaker.count({ where: { panelId: panel.id } })).toBe(2)
+})
+
+test('A feeder can only feed a panel the same user owns', async ({
+	page,
+	login,
+	insertOtherUser,
+}) => {
+	const user = await login()
+	const otherUser = await insertOtherUser()
+	const [main, garage, neighbor] = await Promise.all([
+		prisma.panel.create({
+			data: { ...createPanel(), breakerCount: 20, ownerId: user.id },
+		}),
+		prisma.panel.create({ data: { ...createPanel(), ownerId: user.id } }),
+		prisma.panel.create({ data: { ...createPanel(), ownerId: otherUser.id } }),
+	])
+	const path = `/users/${user.username}/panels/${main.id}`
+	const feeder = (position: string, subpanelId: string) =>
+		page.request.post(path, {
+			form: {
+				intent: 'create',
+				position,
+				amperage: '60',
+				type: 'SUBPANEL_FEEDER',
+				subpanelId,
+			},
+		})
+
+	expect((await feeder('1', neighbor.id)).status()).toBe(400)
+	expect((await feeder('1', garage.id)).status()).toBe(200)
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: main.id },
+			select: { subpanelId: true, positionEnd: true },
+		}),
+	).toEqual([{ subpanelId: garage.id, positionEnd: 3 }])
+})
+
 test('Breakers with an unsupported amperage are rejected', async ({
 	page,
 	login,
