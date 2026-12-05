@@ -1,0 +1,452 @@
+/**
+ * Changes to panels, breakers and fixtures, scoped to their owner. The route
+ * actions and the MCP endpoint both go through these, so the same validation
+ * and ownership rules apply however a change arrives.
+ *
+ * Each function takes untrusted input, validates it, and returns a
+ * `ServiceResult` rather than throwing for expected failures.
+ */
+import { data } from 'react-router'
+import { z } from 'zod'
+import {
+	checkFeeder,
+	checkFixtureBreaker,
+	checkPanelDelete,
+	checkPlacement,
+	isTwoPole,
+	occupiedSlots,
+	secondPoleSlot,
+} from './breaker-rules.ts'
+import { prisma } from './db.server.ts'
+import {
+	FixtureNameSchema,
+	getBreakerSchema,
+	PanelSchema,
+	type FieldErrors,
+	type FormResult,
+} from './panel-validation.ts'
+import { generateShareToken } from './share.server.ts'
+
+export type ServiceFailure = {
+	ok: false
+	status: number
+	fieldErrors: FieldErrors
+	formErrors: string[]
+}
+
+export type ServiceResult<T = null> = { ok: true; value: T } | ServiceFailure
+
+function ok<T>(value: T): { ok: true; value: T } {
+	return { ok: true, value }
+}
+
+function fail(message: string, status: number): ServiceFailure {
+	return { ok: false, status, fieldErrors: {}, formErrors: [message] }
+}
+
+function invalid(error: z.ZodError): ServiceFailure {
+	const { fieldErrors, formErrors } = z.flattenError(error)
+	return { ok: false, status: 400, fieldErrors, formErrors }
+}
+
+/** A failed result as the `FormResult` the route forms expect. */
+export function failureData(result: ServiceFailure) {
+	return data(
+		{
+			status: 'error',
+			fieldErrors: result.fieldErrors,
+			formErrors: result.formErrors,
+		} satisfies FormResult,
+		{ status: result.status },
+	)
+}
+
+/** Every message in a failed result, for callers without a form to show them. */
+export function failureMessage(result: ServiceFailure) {
+	const fieldMessages = Object.entries(result.fieldErrors).flatMap(
+		([field, messages]) =>
+			(messages ?? []).map((message) => `${field}: ${message}`),
+	)
+	return [...result.formErrors, ...fieldMessages].join('\n') || 'Invalid input'
+}
+
+// Panels
+
+export async function createPanel(userId: string, input: unknown) {
+	const submission = PanelSchema.safeParse(input)
+	if (!submission.success) return invalid(submission.error)
+	const panel = await prisma.panel.create({
+		data: { ...submission.data, ownerId: userId },
+		select: { id: true },
+	})
+	return ok(panel)
+}
+
+export async function updatePanel(
+	userId: string,
+	panelId: string,
+	input: unknown,
+): Promise<ServiceResult> {
+	const panel = await prisma.panel.findFirst({
+		where: { id: panelId, ownerId: userId },
+		select: { id: true },
+	})
+	if (!panel) return fail('Panel not found', 404)
+
+	const submission = PanelSchema.safeParse(input)
+	if (!submission.success) return invalid(submission.error)
+
+	// Shrinking the panel must not leave breakers outside it
+	const breakers = await prisma.breaker.findMany({
+		where: { panelId: panel.id },
+		select: {
+			type: true,
+			position: true,
+			positionEnd: true,
+			subPosition: true,
+		},
+	})
+	const highestSlot = Math.max(0, ...breakers.flatMap(occupiedSlots))
+	if (highestSlot > submission.data.breakerCount) {
+		return {
+			ok: false,
+			status: 400,
+			fieldErrors: {
+				breakerCount: [
+					`Slot ${highestSlot} has a breaker; choose at least ${highestSlot} slots`,
+				],
+			},
+			formErrors: [],
+		}
+	}
+	await prisma.panel.update({ where: { id: panel.id }, data: submission.data })
+	return ok(null)
+}
+
+export async function deletePanel(
+	userId: string,
+	panelId: string,
+): Promise<ServiceResult> {
+	const panel = await prisma.panel.findFirst({
+		where: { id: panelId, ownerId: userId },
+		select: { id: true },
+	})
+	if (!panel) return fail('Panel not found', 404)
+
+	const [breakerCount, fedBy] = await Promise.all([
+		prisma.breaker.count({ where: { panelId: panel.id } }),
+		prisma.breaker.findUnique({
+			where: { subpanelId: panel.id },
+			select: { id: true },
+		}),
+	])
+	const error = checkPanelDelete({ breakerCount, fedByFeeder: !!fedBy })
+	if (error) return fail(error, 409)
+	await prisma.panel.deleteMany({ where: { id: panel.id, ownerId: userId } })
+	return ok(null)
+}
+
+export type ShareIntent = 'enable-share' | 'regenerate-share' | 'disable-share'
+
+export function isShareIntent(value: unknown): value is ShareIntent {
+	return (
+		value === 'enable-share' ||
+		value === 'regenerate-share' ||
+		value === 'disable-share'
+	)
+}
+
+/**
+ * Turns a panel's public share link on or off, or replaces it. A new token
+ * makes every earlier link and printed QR code stop working; turning sharing
+ * on when it's already on keeps the existing link.
+ */
+export async function updatePanelShare(
+	userId: string,
+	panelId: string,
+	intent: ShareIntent,
+): Promise<ServiceResult> {
+	const panel = await prisma.panel.findFirst({
+		where: { id: panelId, ownerId: userId },
+		select: { id: true, shareToken: true },
+	})
+	if (!panel) return fail('Panel not found', 404)
+	if (intent === 'enable-share' && panel.shareToken) return ok(null)
+	await prisma.panel.update({
+		where: { id: panel.id },
+		data: {
+			shareToken: intent === 'disable-share' ? null : generateShareToken(),
+		},
+	})
+	return ok(null)
+}
+
+// Breakers
+
+/**
+ * Creates, updates or deletes a breaker in one of the user's panels. `input`
+ * has the shape of the breaker form: an `intent` of create, update or delete,
+ * and the breaker's fields.
+ */
+export async function changeBreaker(
+	userId: string,
+	panelId: string,
+	input: unknown,
+): Promise<ServiceResult<{ id: string } | null>> {
+	const panel = await prisma.panel.findFirst({
+		where: { id: panelId, ownerId: userId },
+		select: { id: true, breakerCount: true },
+	})
+	if (!panel) return fail('Panel not found', 404)
+
+	const submission = getBreakerSchema(panel.breakerCount).safeParse(input)
+	if (!submission.success) return invalid(submission.error)
+
+	const breaker = submission.data
+	if (breaker.intent === 'delete') {
+		const { count } = await prisma.breaker.deleteMany({
+			where: { id: breaker.breakerId, panelId: panel.id },
+		})
+		if (count === 0) return fail('Breaker not found', 404)
+		return ok(null)
+	}
+
+	const existing =
+		breaker.intent === 'update'
+			? await prisma.breaker.findFirst({
+					// Scope by panel so a breaker ID from another panel can't be changed
+					where: { id: breaker.breakerId, panelId: panel.id },
+					select: {
+						id: true,
+						type: true,
+						position: true,
+						positionEnd: true,
+						_count: { select: { fixtures: true } },
+					},
+				})
+			: null
+	if (breaker.intent === 'update' && !existing) {
+		return fail('Breaker not found', 404)
+	}
+
+	const position =
+		breaker.intent === 'create' ? breaker.position : (existing?.position ?? 0)
+	const twoPole = isTwoPole(breaker.type)
+	const placement = {
+		id: existing?.id,
+		type: breaker.type,
+		position,
+		// A breaker that already spans two slots keeps its second slot, so
+		// imported breakers aren't moved
+		positionEnd: twoPole
+			? existing && isTwoPole(existing.type) && existing.positionEnd != null
+				? existing.positionEnd
+				: secondPoleSlot(position)
+			: null,
+		subPosition: breaker.subPosition,
+	}
+
+	const others = await prisma.breaker.findMany({
+		where: { panelId: panel.id },
+		select: {
+			id: true,
+			type: true,
+			position: true,
+			positionEnd: true,
+			subPosition: true,
+		},
+	})
+	const placementError = checkPlacement({
+		breaker: placement,
+		others,
+		breakerCount: panel.breakerCount,
+	})
+	if (placementError) return fail(placementError, 409)
+
+	const feederError = await checkFeederForOwner({
+		userId,
+		panelId: panel.id,
+		type: breaker.type,
+		subpanelId: breaker.subpanelId,
+		breakerId: existing?.id,
+		fixtureCount: existing?._count.fixtures ?? 0,
+	})
+	if (feederError) return fail(feederError, 400)
+
+	const fields = {
+		label: breaker.label,
+		amperage: breaker.amperage,
+		isOccupied: breaker.isOccupied,
+		type: breaker.type,
+		poles: twoPole ? 2 : 1,
+		positionEnd: placement.positionEnd,
+		subPosition: placement.subPosition,
+		subpanelId: breaker.subpanelId,
+	}
+	try {
+		const saved = existing
+			? await prisma.breaker.update({
+					where: { id: existing.id },
+					data: fields,
+					select: { id: true },
+				})
+			: await prisma.breaker.create({
+					data: { ...fields, position, panelId: panel.id },
+					select: { id: true },
+				})
+		return ok(saved)
+	} catch (error) {
+		// Another request took the slot (or the subpanel) between check and write
+		if (isUniqueConstraintError(error)) {
+			return fail('That slot was just taken; refresh and try again', 409)
+		}
+		throw error
+	}
+}
+
+async function checkFeederForOwner({
+	userId,
+	panelId,
+	type,
+	subpanelId,
+	breakerId,
+	fixtureCount,
+}: {
+	userId: string
+	panelId: string
+	type: string
+	subpanelId: string | null
+	breakerId?: string
+	fixtureCount: number
+}) {
+	if (type !== 'SUBPANEL_FEEDER' && !fixtureCount) {
+		return checkFeeder({
+			type,
+			panelId,
+			subpanelId,
+			ownedPanelIds: new Set(),
+			feeds: new Map(),
+		})
+	}
+	const [ownedPanels, feeders] = await Promise.all([
+		prisma.panel.findMany({ where: { ownerId: userId }, select: { id: true } }),
+		prisma.breaker.findMany({
+			where: { panel: { ownerId: userId }, subpanelId: { not: null } },
+			select: { id: true, panelId: true, subpanelId: true },
+		}),
+	])
+	const feeds = new Map<string, string>()
+	for (const feeder of feeders) {
+		if (feeder.subpanelId && feeder.id !== breakerId) {
+			feeds.set(feeder.subpanelId, feeder.panelId)
+		}
+	}
+	return checkFeeder({
+		type,
+		panelId,
+		subpanelId,
+		ownedPanelIds: new Set(ownedPanels.map((p) => p.id)),
+		feeds,
+		feederIdForSubpanel: feeders.find((f) => f.subpanelId === subpanelId)?.id,
+		breakerId,
+		fixtureCount,
+	})
+}
+
+function isUniqueConstraintError(error: unknown) {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		'code' in error &&
+		error.code === 'P2002'
+	)
+}
+
+// Fixtures
+
+/** A breaker of the user's that can take fixtures, or the reason it can't. */
+async function findFixtureBreaker(userId: string, breakerId: string) {
+	const breaker = await prisma.breaker.findFirst({
+		where: { id: breakerId, panel: { ownerId: userId } },
+		select: { id: true, type: true },
+	})
+	if (!breaker) return fail('Breaker not found', 404)
+	const error = checkFixtureBreaker(breaker.type)
+	if (error) return fail(error, 400)
+	return ok(breaker)
+}
+
+export async function createFixture(
+	userId: string,
+	{ breakerId, name }: { breakerId: string; name: unknown },
+): Promise<ServiceResult<{ id: string }>> {
+	const parsedName = FixtureNameSchema.safeParse(name)
+	if (!parsedName.success) return invalidName(parsedName.error)
+	const breaker = await findFixtureBreaker(userId, breakerId)
+	if (!breaker.ok) return breaker
+	const fixture = await prisma.fixture.create({
+		data: { name: parsedName.data, breakerId: breaker.value.id },
+		select: { id: true },
+	})
+	return ok(fixture)
+}
+
+/**
+ * Renames a fixture and/or moves it to another of the user's breakers. Pass
+ * `onBreakerId` to only change a fixture that's on that breaker.
+ */
+export async function updateFixture(
+	userId: string,
+	{
+		fixtureId,
+		name,
+		breakerId,
+		onBreakerId,
+	}: {
+		fixtureId: string
+		name: unknown
+		breakerId: string
+		onBreakerId?: string
+	},
+): Promise<ServiceResult> {
+	const parsedName = FixtureNameSchema.safeParse(name)
+	if (!parsedName.success) return invalidName(parsedName.error)
+	const target = await findFixtureBreaker(userId, breakerId)
+	if (!target.ok) return target
+	const { count } = await prisma.fixture.updateMany({
+		where: fixtureScope(userId, fixtureId, onBreakerId),
+		data: { name: parsedName.data, breakerId: target.value.id },
+	})
+	if (count === 0) return fail('Fixture not found', 404)
+	return ok(null)
+}
+
+export async function deleteFixture(
+	userId: string,
+	{ fixtureId, onBreakerId }: { fixtureId: string; onBreakerId?: string },
+): Promise<ServiceResult> {
+	const { count } = await prisma.fixture.deleteMany({
+		where: fixtureScope(userId, fixtureId, onBreakerId),
+	})
+	if (count === 0) return fail('Fixture not found', 404)
+	return ok(null)
+}
+
+function fixtureScope(userId: string, fixtureId: string, onBreakerId?: string) {
+	return {
+		id: fixtureId,
+		breaker: {
+			panel: { ownerId: userId },
+			...(onBreakerId ? { id: onBreakerId } : {}),
+		},
+	}
+}
+
+function invalidName(error: z.ZodError): ServiceFailure {
+	return {
+		ok: false,
+		status: 400,
+		fieldErrors: { name: error.issues.map((issue) => issue.message) },
+		formErrors: [],
+	}
+}

@@ -164,6 +164,11 @@ export default function EditUserProfile({ loaderData }: Route.ComponentProps) {
 					</Link>
 				</div>
 				<div>
+					<Link to="api-tokens">
+						<Icon name="lightning-bolt">Manage API tokens for agents</Icon>
+					</Link>
+				</div>
+				<div>
 					<Link
 						reloadDocument
 						download="my-epic-notes-data.json"
