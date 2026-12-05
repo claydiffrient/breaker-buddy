@@ -188,18 +188,26 @@ jobs:
       actions: write
     steps:
       - name: 🔀 Merge pull request
+        id: merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # --match-head-commit refuses to merge if the branch moved after
-        # this run's checks started
+        # The PR may have become a draft after this run started, so check
+        # its live state. --match-head-commit refuses to merge if the branch
+        # moved after this run's checks started.
         run: |
+          if [ "$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = "true" ]; then
+            echo "PR #$PR_NUMBER is now a draft; not merging."
+            exit 0
+          fi
           gh pr merge "$PR_NUMBER" --merge \
             --match-head-commit "$HEAD_SHA" \
             --repo "$GITHUB_REPOSITORY"
+          echo "merged=true" >> "$GITHUB_OUTPUT"
 
       - name: 🚀 Start deploy on main
+        if: steps.merge.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
