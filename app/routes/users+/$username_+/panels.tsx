@@ -1,4 +1,5 @@
 import { data, Outlet } from 'react-router'
+import { MobileTabBar } from '#app/components/mobile-tab-bar.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { type Route } from './+types/panels.ts'
@@ -22,8 +23,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	return data({ username: params.username })
 }
 
-export default function PanelsRoute() {
-	return <Outlet />
+export default function PanelsRoute({ loaderData }: Route.ComponentProps) {
+	return (
+		<>
+			<Outlet />
+			<MobileTabBar username={loaderData.username} />
+		</>
+	)
 }
 
 export const meta: Route.MetaFunction = ({ params }) => {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type FetcherWithComponents } from 'react-router'
+import { type FetcherWithComponents, Link } from 'react-router'
 import {
 	BREAKER_TYPE_LABELS,
 	BREAKER_TYPES,
@@ -40,6 +40,8 @@ interface BreakerModalProps {
 	selection: SlotSelection
 	defaultBreakerSize: number
 	subpanelOptions: SubpanelOption[]
+	/** The breaker's own page, where its fixtures are managed */
+	breakerHref?: string
 }
 
 const amperageOptions = BREAKER_AMPERAGES.map((amps) => ({
@@ -63,6 +65,7 @@ export function BreakerModal({
 	selection,
 	defaultBreakerSize,
 	subpanelOptions,
+	breakerHref,
 }: BreakerModalProps) {
 	const { breaker, partner, position } = selection
 	const isEditing = !!breaker
@@ -206,6 +209,15 @@ export function BreakerModal({
 							Mark as occupied
 						</label>
 					</div>
+
+					{breakerHref && breaker?.type !== 'SUBPANEL_FEEDER' ? (
+						<Link
+							to={breakerHref}
+							className="text-primary block pb-2 text-sm font-medium"
+						>
+							Manage fixtures →
+						</Link>
+					) : null}
 
 					<ErrorList
 						errors={[
