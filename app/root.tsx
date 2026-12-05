@@ -34,7 +34,12 @@ import { prisma } from './utils/db.server.ts'
 import { getEnv } from './utils/env.server.ts'
 import { pipeHeaders } from './utils/headers.server.ts'
 import { honeypot } from './utils/honeypot.server.ts'
-import { combineHeaders, getDomainUrl, getImgSrc } from './utils/misc.tsx'
+import {
+	combineHeaders,
+	getDomainUrl,
+	getImgSrc,
+	getRequestUrl,
+} from './utils/misc.tsx'
 import { useNonce } from './utils/nonce-provider.ts'
 import { type Theme, getTheme } from './utils/theme.server.ts'
 import { makeTimings, time } from './utils/timing.server.ts'
@@ -61,9 +66,9 @@ export const links: Route.LinksFunction = () => {
 	].filter(Boolean)
 }
 
-export const meta: Route.MetaFunction = ({ data }) => {
+export const meta: Route.MetaFunction = ({ loaderData }) => {
 	return [
-		{ title: data ? 'Breaker Buddy' : 'Error | Breaker Buddy' },
+		{ title: loaderData ? 'Breaker Buddy' : 'Error | Breaker Buddy' },
 		{ name: 'description', content: `Your own captain's log` },
 	]
 }
@@ -114,7 +119,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 			requestInfo: {
 				hints: getHints(request),
 				origin: getDomainUrl(request),
-				path: new URL(request.url).pathname,
+				path: getRequestUrl(request).pathname,
 				userPrefs: {
 					theme: getTheme(request),
 				},

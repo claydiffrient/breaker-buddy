@@ -41,10 +41,13 @@ WORKDIR /myapp
 
 COPY --from=deps /myapp/node_modules /myapp/node_modules
 
-ADD prisma .
-RUN npx prisma generate
-
 ADD . .
+
+# Generate the Prisma client (including typed SQL, which needs a migrated
+# database to introspect) into app/generated so the build can bundle it
+RUN DATABASE_URL="file:/tmp/build.db" npx prisma migrate deploy && \
+  DATABASE_URL="file:/tmp/build.db" npx prisma generate --sql && \
+  rm -f /tmp/build.db
 
 # Mount the secret and set it as an environment variable and run the build
 RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
@@ -79,7 +82,6 @@ RUN INTERNAL_COMMAND_TOKEN=$(openssl rand -hex 32) && \
   echo "INTERNAL_COMMAND_TOKEN=$INTERNAL_COMMAND_TOKEN" > .env
 
 COPY --from=production-deps /myapp/node_modules /myapp/node_modules
-COPY --from=build /myapp/node_modules/.prisma /myapp/node_modules/.prisma
 
 COPY --from=build /myapp/server-build /myapp/server-build
 COPY --from=build /myapp/build /myapp/build

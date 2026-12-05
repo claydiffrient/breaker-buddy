@@ -70,6 +70,31 @@ export function getDomainUrl(request: Request) {
 	return `${protocol}://${host}`
 }
 
+/**
+ * The URL the user is on, without React Router's data request details.
+ *
+ * Since React Router 8, `request.url` is the raw HTTP URL, so a client-side
+ * navigation arrives as `/settings/profile.data?_routes=...`. Use this for
+ * anything that sends the user back to the current page (like `redirectTo`).
+ */
+export function getRequestUrl(request: Request) {
+	const url = new URL(request.url)
+	if (url.pathname === '/_root.data') {
+		url.pathname = '/'
+	} else if (url.pathname.endsWith('/_.data')) {
+		url.pathname = url.pathname.slice(0, -'_.data'.length)
+	} else if (url.pathname.endsWith('.data')) {
+		url.pathname = url.pathname.slice(0, -'.data'.length)
+	}
+	url.searchParams.delete('_routes')
+	// React Router adds a bare `?index` to target index routes; keep any
+	// `index` param that carries a value, since that's the app's own
+	const indexValues = url.searchParams.getAll('index').filter(Boolean)
+	url.searchParams.delete('index')
+	for (const value of indexValues) url.searchParams.append('index', value)
+	return url
+}
+
 export function getReferrerRoute(request: Request) {
 	// spelling errors and whatever makes this annoyingly inconsistent
 	// in my own testing, `referer` returned the right value, but 🤷‍♂️

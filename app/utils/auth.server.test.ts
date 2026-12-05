@@ -2,7 +2,11 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, test, vi } from 'vitest'
 import { server } from '#tests/mocks'
 import { consoleWarn } from '#tests/setup/setup-test-env.ts'
-import { checkIsCommonPassword, getPasswordHashParts } from './auth.server.ts'
+import {
+	checkIsCommonPassword,
+	getPasswordHashParts,
+	requireUserId,
+} from './auth.server.ts'
 
 test('checkIsCommonPassword returns true when password is found in breach database', async () => {
 	const password = 'testpassword'
@@ -108,4 +112,12 @@ describe('timeout handling', () => {
 		expect(result).toBe(false)
 		expect(consoleWarn).toHaveBeenCalledWith('Password check timed out')
 	})
+})
+
+test('requireUserId sends client data requests to login with the page path', async () => {
+	const request = new Request(
+		'https://example.com/settings/profile.data?_routes=routes%2Fsettings%2B%2Fprofile',
+	)
+	const response = await requireUserId(request).catch((e: unknown) => e)
+	expect(response).toHaveRedirect('/login?redirectTo=%2Fsettings%2Fprofile')
 })

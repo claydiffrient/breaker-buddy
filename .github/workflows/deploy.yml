@@ -54,14 +54,15 @@ jobs:
       - name: 📥 Download deps
         uses: bahmutov/npm-install@v1
 
-      - name: 🏗 Build
-        run: npm run build
-
       - name: 🏄 Copy test env vars
         run: cp .env.example .env
 
       - name: 🛠 Setup Database
         run: npx prisma migrate deploy && npx prisma generate --sql
+
+      # the Prisma client is generated into app/generated, so build after it
+      - name: 🏗 Build
+        run: npm run build
 
       - name: 🔎 Type check
         run: npm run typecheck --if-present
@@ -127,7 +128,7 @@ jobs:
 
       - name: 🌱 Seed Database
         if: steps.db-cache.outputs.cache-hit != 'true'
-        run: npx prisma migrate reset --force
+        run: npx prisma migrate reset --force && npx prisma db seed
 
       - name: 🏗 Build
         run: npm run build

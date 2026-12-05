@@ -2,7 +2,7 @@ import { reactRouter } from '@react-router/dev/vite'
 import {
 	type SentryReactRouterBuildOptions,
 	sentryReactRouter,
-} from '@sentry/react-router'
+} from '@sentry/react-router/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { reactRouterDevTools } from 'react-router-devtools'
 import { defineConfig } from 'vite'
@@ -52,6 +52,18 @@ export default defineConfig((config) => ({
 		// it would be really nice to have this enabled in tests, but we'll have to
 		// wait until https://github.com/remix-run/remix/issues/9871 is fixed
 		MODE === 'test' ? null : reactRouter(),
+		// Vitest runs jsdom tests in Vite's client environment, but those tests
+		// still import server modules. Vite refuses to resolve `node:sqlite`
+		// there (used by cache.server.ts), so leave it to Node in tests.
+		MODE === 'test'
+			? {
+					name: 'test-externalize-node-sqlite',
+					enforce: 'pre' as const,
+					resolveId(id: string) {
+						if (id === 'node:sqlite') return { id, external: true }
+					},
+				}
+			: null,
 		MODE === 'production' && process.env.SENTRY_AUTH_TOKEN
 			? sentryReactRouter(sentryConfig, config)
 			: null,
@@ -73,15 +85,13 @@ const sentryConfig: SentryReactRouterBuildOptions = {
 	org: process.env.SENTRY_ORG,
 	project: process.env.SENTRY_PROJECT,
 
-	unstable_sentryVitePluginOptions: {
-		release: {
-			name: process.env.COMMIT_SHA,
-			setCommits: {
-				auto: true,
-			},
+	release: {
+		name: process.env.COMMIT_SHA,
+		setCommits: {
+			auto: true,
 		},
-		sourcemaps: {
-			filesToDeleteAfterUpload: ['./build/**/*.map', '.server-build/**/*.map'],
-		},
+	},
+	sourcemaps: {
+		filesToDeleteAfterUpload: ['./build/**/*.map', '.server-build/**/*.map'],
 	},
 }

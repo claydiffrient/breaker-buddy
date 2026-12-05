@@ -1,5 +1,5 @@
 import { getFormProps, getInputProps, useForm } from '@conform-to/react'
-import { getZodConstraint, parseWithZod } from '@conform-to/zod'
+import { getZodConstraint, parseWithZod } from '@conform-to/zod/v4'
 import { type SEOHandle } from '@nasa-gcn/remix-seo'
 import { data, redirect, Form, Link } from 'react-router'
 import { z } from 'zod'
@@ -35,7 +35,7 @@ const ChangePasswordForm = z
 		if (confirmNewPassword !== newPassword) {
 			ctx.addIssue({
 				path: ['confirmNewPassword'],
-				code: z.ZodIssueCode.custom,
+				code: 'custom',
 				message: 'The passwords must match',
 			})
 		}
@@ -70,7 +70,7 @@ export async function action({ request }: Route.ActionArgs) {
 					if (!user) {
 						ctx.addIssue({
 							path: ['currentPassword'],
-							code: z.ZodIssueCode.custom,
+							code: 'custom',
 							message: 'Incorrect password.',
 						})
 					}

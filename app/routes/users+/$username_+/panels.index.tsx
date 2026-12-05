@@ -1,4 +1,5 @@
 import { data, Link, redirect } from 'react-router'
+import { z } from 'zod'
 import { AddPanelModal } from '#app/components/add-panel-modal.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
@@ -47,7 +48,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 	const submission = PanelSchema.safeParse(Object.fromEntries(formData))
 	if (!submission.success) {
-		const { fieldErrors, formErrors } = submission.error.flatten()
+		const { fieldErrors, formErrors } = z.flattenError(submission.error)
 		return data(
 			{ status: 'error', fieldErrors, formErrors } satisfies FormResult,
 			{ status: 400 },
