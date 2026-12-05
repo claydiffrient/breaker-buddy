@@ -1,12 +1,16 @@
 import crypto from 'node:crypto'
-import { type Connection, type Password, type User } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { redirect } from 'react-router'
 import { Authenticator } from 'remix-auth'
 import { safeRedirect } from 'remix-utils/safe-redirect'
+import {
+	type Connection,
+	type Password,
+	type User,
+} from '#app/generated/prisma/client.ts'
 import { providers } from './connections.server.ts'
 import { prisma } from './db.server.ts'
-import { combineHeaders, downloadFile } from './misc.tsx'
+import { combineHeaders, downloadFile, getRequestUrl } from './misc.tsx'
 import { type ProviderUser } from './providers/provider.ts'
 import { authSessionStorage } from './session.server.ts'
 import { uploadProfileImage } from './storage.server.ts'
@@ -52,7 +56,7 @@ export async function requireUserId(
 ) {
 	const userId = await getUserId(request)
 	if (!userId) {
-		const requestUrl = new URL(request.url)
+		const requestUrl = getRequestUrl(request)
 		redirectTo =
 			redirectTo === null
 				? null

@@ -1,3 +1,4 @@
+import { invariant } from '@epic-web/invariant'
 import * as setCookieParser from 'set-cookie-parser'
 import { sessionKey } from '#app/utils/auth.server.ts'
 import { authSessionStorage } from '#app/utils/session.server.ts'
@@ -6,6 +7,7 @@ export const BASE_URL = 'https://www.epicstack.dev'
 
 export function convertSetCookieToCookie(setCookie: string) {
 	const parsedCookie = setCookieParser.parseString(setCookie)
+	invariant(parsedCookie, 'Unable to parse the set-cookie header')
 	return new URLSearchParams({
 		[parsedCookie.name]: parsedCookie.value,
 	}).toString()

@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { invariant } from '@epic-web/invariant'
 import { faker } from '@faker-js/faker'
 import { render, screen } from '@testing-library/react'
 import { createRoutesStub } from 'react-router'
@@ -58,6 +59,7 @@ test('The user profile when logged in as self', async () => {
 	authSession.set(sessionKey, session.id)
 	const setCookieHeader = await authSessionStorage.commitSession(authSession)
 	const parsedCookie = setCookieParser.parseString(setCookieHeader)
+	invariant(parsedCookie, 'Unable to parse the set-cookie header')
 	const cookieHeader = new URLSearchParams({
 		[parsedCookie.name]: parsedCookie.value,
 	}).toString()

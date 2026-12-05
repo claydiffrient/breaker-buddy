@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { execaCommand } from 'execa'
+import { execa } from 'execa'
 import fsExtra from 'fs-extra'
 import 'dotenv/config'
 import '#app/utils/env.server.ts'
@@ -25,14 +25,14 @@ export async function setup() {
 		}
 	}
 
-	await execaCommand(
-		'npx prisma migrate reset --force --skip-seed --skip-generate',
-		{
-			stdio: 'inherit',
-			env: {
-				...process.env,
-				DATABASE_URL: `file:${BASE_DATABASE_PATH}`,
-			},
+	// Start from an empty file and apply the migrations. This is what
+	// `prisma migrate reset` did, without its interactive safety checks.
+	await fsExtra.remove(BASE_DATABASE_PATH)
+	await execa('npx', ['prisma', 'migrate', 'deploy'], {
+		stdio: 'inherit',
+		env: {
+			...process.env,
+			DATABASE_URL: `file:${BASE_DATABASE_PATH}`,
 		},
-	)
+	})
 }

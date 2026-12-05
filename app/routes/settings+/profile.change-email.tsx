@@ -1,5 +1,5 @@
 import { getFormProps, getInputProps, useForm } from '@conform-to/react'
-import { getZodConstraint, parseWithZod } from '@conform-to/zod'
+import { getZodConstraint, parseWithZod } from '@conform-to/zod/v4'
 import { type SEOHandle } from '@nasa-gcn/remix-seo'
 import { data, redirect, Form } from 'react-router'
 import { z } from 'zod'
@@ -13,7 +13,7 @@ import {
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { sendEmail } from '#app/utils/email.server.ts'
-import { useIsPending } from '#app/utils/misc.tsx'
+import { getRequestUrl, useIsPending } from '#app/utils/misc.tsx'
 import { EmailSchema } from '#app/utils/user-validation.ts'
 import { verifySessionStorage } from '#app/utils/verification.server.ts'
 import { type Route } from './+types/profile.change-email.ts'
@@ -39,7 +39,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 		select: { email: true },
 	})
 	if (!user) {
-		const params = new URLSearchParams({ redirectTo: request.url })
+		const requestUrl = getRequestUrl(request)
+		const params = new URLSearchParams({
+			redirectTo: `${requestUrl.pathname}${requestUrl.search}`,
+		})
 		throw redirect(`/login?${params}`)
 	}
 	return { user }
@@ -56,7 +59,7 @@ export async function action({ request }: Route.ActionArgs) {
 			if (existingUser) {
 				ctx.addIssue({
 					path: ['email'],
-					code: z.ZodIssueCode.custom,
+					code: 'custom',
 					message: 'This email is already in use.',
 				})
 			}

@@ -24,5 +24,6 @@ node_modules
 *.local.*
 
 # generated files
+/app/generated
 /app/components/ui/icons
 .react-router/

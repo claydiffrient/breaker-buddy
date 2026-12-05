@@ -1,4 +1,5 @@
 import { styleText } from 'node:util'
+import { remember } from '@epic-web/remember'
 import { helmet } from '@nichtsam/helmet/node-http'
 import { createRequestHandler } from '@react-router/express'
 import * as Sentry from '@sentry/react-router'
@@ -6,10 +7,14 @@ import { ip as ipAddress } from 'address'
 import closeWithGrace from 'close-with-grace'
 import compression from 'compression'
 import express from 'express'
-import rateLimit from 'express-rate-limit'
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import getPort, { portNumbers } from 'get-port'
 import morgan from 'morgan'
-import { type ServerBuild } from 'react-router'
+import {
+	createContext,
+	RouterContextProvider,
+	type ServerBuild,
+} from 'react-router'
 
 const MODE = process.env.NODE_ENV ?? 'development'
 const IS_PROD = MODE === 'production'
@@ -36,6 +41,15 @@ const viteDevServer = IS_PROD
 
 const app = express()
 
+/**
+ * Must match `serverBuildContext` in app/utils/server-build-context.server.ts.
+ * The server is compiled separately from the app, so both sides get the same
+ * context object from `remember` (which stores it on `globalThis`).
+ */
+const serverBuildContext = remember('serverBuildContext', () =>
+	createContext<Promise<{ error: unknown; build: ServerBuild }>>(),
+)
+
 const getHost = (req: { get: (key: string) => string | undefined }) =>
 	req.get('X-Forwarded-Host') ?? req.get('host') ?? ''
 
@@ -57,7 +71,7 @@ app.use((req, res, next) => {
 
 // no ending slashes for SEO reasons
 // https://github.com/epicweb-dev/epic-stack/discussions/108
-app.get('*', (req, res, next) => {
+app.get('/{*splat}', (req, res, next) => {
 	if (req.path.endsWith('/') && req.path.length > 1) {
 		const query = req.url.slice(req.path.length)
 		const safepath = req.path.slice(0, -1).replace(/\/+/g, '/')
@@ -92,7 +106,7 @@ if (viteDevServer) {
 	app.use(express.static('build/client', { maxAge: '1h' }))
 }
 
-app.get(['/img/*', '/favicons/*'], (_req, res) => {
+app.get(['/img/{*splat}', '/favicons/{*splat}'], (_req, res) => {
 	// if we made it past the express.static for these, then we're missing something.
 	// So we'll just send a 404 and won't bother calling other middleware.
 	return res.status(404).send('Not found')
@@ -130,7 +144,9 @@ const rateLimitDefault = {
 	// When sitting behind a CDN such as cloudflare, replace fly-client-ip with the CDN
 	// specific header such as cf-connecting-ip
 	keyGenerator: (req: express.Request) => {
-		return req.get('fly-client-ip') ?? `${req.ip}`
+		// ipKeyGenerator groups IPv6 addresses by subnet so a single user
+		// can't sidestep the limit by rotating through their IPv6 range
+		return ipKeyGenerator(req.get('fly-client-ip') ?? `${req.ip}`)
 	},
 }
 
@@ -198,9 +214,10 @@ if (!ALLOW_INDEXING) {
 }
 
 app.all(
-	'*',
+	'/{*splat}',
 	createRequestHandler({
-		getLoadContext: () => ({ serverBuild: getBuild() }),
+		getLoadContext: () =>
+			new RouterContextProvider(new Map([[serverBuildContext, getBuild()]])),
 		mode: MODE,
 		build: async () => {
 			const { error, build } = await getBuild()

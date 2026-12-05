@@ -1,6 +1,7 @@
+import { invariant } from '@epic-web/invariant'
 import { test as base } from '@playwright/test'
-import { type User as UserModel } from '@prisma/client'
 import * as setCookieParser from 'set-cookie-parser'
+import { type User as UserModel } from '#app/generated/prisma/client.ts'
 import {
 	getPasswordHash,
 	getSessionExpirationDate,
@@ -95,6 +96,7 @@ export const test = base.extend<{
 			const cookieConfig = setCookieParser.parseString(
 				await authSessionStorage.commitSession(authSession),
 			)
+			invariant(cookieConfig, 'Unable to parse the session cookie')
 			const newConfig = {
 				...cookieConfig,
 				domain: 'localhost',
