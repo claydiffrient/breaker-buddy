@@ -292,7 +292,7 @@ export default defineConfig((config) => ({
 			: null,
 	]),
 	test: {
-		include: ['./app/**/*.test.{ts,tsx}'],
+		include: ['./app/**/*.test.{ts,tsx}', './other/**/*.test.ts'],
 		setupFiles: ['./tests/setup/setup-test-env.ts'],
 		globalSetup: ['./tests/setup/global-setup.ts'],
 		restoreMocks: true,
