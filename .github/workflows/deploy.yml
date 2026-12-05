@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   lint:
-    name: ⬣ ESLint
+    name: ⬣ Lint and format
     runs-on: ubuntu-22.04
     steps:
       - name: ⬇️ Checkout repo
@@ -38,6 +38,9 @@ jobs:
 
       - name: 🔬 Lint
         run: npm run lint
+
+      - name: 💅 Check formatting
+        run: npm run format:check
 
   typecheck:
     name: ʦ TypeScript

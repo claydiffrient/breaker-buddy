@@ -1,5 +1,5 @@
 import * as setCookieParser from 'set-cookie-parser'
-import { expect } from 'vitest'
+import { expect } from 'vite-plus/test'
 import { sessionKey } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { authSessionStorage } from '#app/utils/session.server.ts'
@@ -165,7 +165,7 @@ interface CustomMatchers<R = unknown> {
 
 declare module 'vitest' {
 	// type parameters must match vitest's own declaration of Assertion
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	// oxlint-disable-next-line @typescript-eslint/no-unused-vars
 	interface Assertion<R, T> extends CustomMatchers<R> {}
 	interface AsymmetricMatchersContaining extends CustomMatchers {}
 }
