@@ -1,5 +1,5 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
-import * as React from 'react'
+import type * as React from 'react'
 
 import { cn } from '#app/utils/misc.tsx'
 import { Icon } from './icon.tsx'

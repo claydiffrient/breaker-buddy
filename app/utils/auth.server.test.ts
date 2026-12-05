@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { server } from '#tests/mocks'
 import { consoleWarn } from '#tests/setup/setup-test-env.ts'
 import { checkIsCommonPassword, getPasswordHashParts } from './auth.server.ts'
@@ -63,14 +63,15 @@ test('checkIsCommonPassword returns false when response has invalid format', asy
 
 	server.use(
 		http.get(`https://api.pwnedpasswords.com/range/${prefix}`, () => {
-			// Create a response that will cause a TypeError when text() is called
-			const response = new Response()
-			Object.defineProperty(response, 'text', {
-				value: () => Promise.resolve(null),
-			})
-			return response
+			return new Response('')
 		}),
 	)
+	// Make text() resolve to null so parsing throws a TypeError. MSW clones
+	// handler responses, so this has to patch the prototype rather than the
+	// returned instance.
+	const textSpy = vi
+		.spyOn(Response.prototype, 'text')
+		.mockResolvedValueOnce(null as unknown as string)
 
 	const result = await checkIsCommonPassword(password)
 	expect(result).toBe(false)
@@ -78,6 +79,7 @@ test('checkIsCommonPassword returns false when response has invalid format', asy
 		'Unknown error during password check',
 		expect.any(TypeError),
 	)
+	textSpy.mockRestore()
 })
 
 describe('timeout handling', () => {
