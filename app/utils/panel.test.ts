@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { prisma } from '#app/utils/db.server.ts'
-import { createUser, createPanel, createBreaker, createFixture } from '#tests/db-utils.ts'
+import {
+	createUser,
+	createPanel,
+	createBreaker,
+	createFixture,
+} from '#tests/db-utils.ts'
 
 describe('Panel Model', () => {
 	let userId: string
@@ -19,7 +24,7 @@ describe('Panel Model', () => {
 
 	test('creates a panel with all required fields', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -44,7 +49,7 @@ describe('Panel Model', () => {
 
 	test('panel belongs to user relationship works', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -65,11 +70,11 @@ describe('Panel Model', () => {
 	test('user can have multiple panels', async () => {
 		const panel1Data = createPanel()
 		const panel2Data = createPanel()
-		
+
 		await prisma.panel.create({
 			data: { ...panel1Data, ownerId: userId },
 		})
-		
+
 		await prisma.panel.create({
 			data: { ...panel2Data, ownerId: userId },
 		})
@@ -92,7 +97,7 @@ describe('Panel Model', () => {
 
 	test('panel cascade delete removes panel when user is deleted', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -115,7 +120,7 @@ describe('Panel Model', () => {
 
 	test('panel can have breakers relationship', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -145,7 +150,7 @@ describe('Panel Model', () => {
 
 	test('breaker belongs to panel relationship works', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -173,7 +178,7 @@ describe('Panel Model', () => {
 
 	test('breaker cascade delete removes breakers when panel is deleted', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -204,7 +209,7 @@ describe('Panel Model', () => {
 
 	test('breaker can have fixtures relationship', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -242,7 +247,7 @@ describe('Panel Model', () => {
 
 	test('fixture belongs to breaker relationship works', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -277,7 +282,7 @@ describe('Panel Model', () => {
 
 	test('fixture cascade delete removes fixtures when breaker is deleted', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,
@@ -316,7 +321,7 @@ describe('Panel Model', () => {
 
 	test('full cascade delete: user -> panels -> breakers -> fixtures', async () => {
 		const panelData = createPanel()
-		
+
 		const panel = await prisma.panel.create({
 			data: {
 				...panelData,

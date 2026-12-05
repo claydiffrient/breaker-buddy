@@ -1,5 +1,10 @@
-import { useState } from 'react'
-import { Form } from 'react-router'
+import { type FetcherWithComponents } from 'react-router'
+import {
+	BREAKER_AMPERAGES,
+	BREAKER_LABEL_MAX,
+	type FormResult,
+} from '#app/utils/panel-validation.ts'
+import { ErrorList, Field, SelectField } from './forms.tsx'
 import { Button } from './ui/button.tsx'
 import {
 	Dialog,
@@ -9,7 +14,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from './ui/dialog.tsx'
-import { Field, SelectField } from './forms.tsx'
+import { StatusButton } from './ui/status-button.tsx'
 
 interface Breaker {
 	id: string
@@ -22,38 +27,37 @@ interface Breaker {
 interface BreakerModalProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	fetcher: FetcherWithComponents<FormResult>
+	result?: Extract<FormResult, { status: 'error' }>
 	position: number
 	breaker?: Breaker
 	defaultBreakerSize: number
 }
 
-export function BreakerModal({ 
-	open, 
-	onOpenChange, 
-	position, 
-	breaker, 
-	defaultBreakerSize 
+const amperageOptions = BREAKER_AMPERAGES.map((amps) => ({
+	value: String(amps),
+	label: `${amps} Amps`,
+}))
+
+export function BreakerModal({
+	open,
+	onOpenChange,
+	fetcher,
+	result,
+	position,
+	breaker,
+	defaultBreakerSize,
 }: BreakerModalProps) {
 	const isEditing = !!breaker
 	const isOccupied = breaker?.isOccupied || false
-
-	const amperageOptions = [
-		{ value: '15', label: '15 Amps' },
-		{ value: '20', label: '20 Amps' },
-		{ value: '25', label: '25 Amps' },
-		{ value: '30', label: '30 Amps' },
-		{ value: '40', label: '40 Amps' },
-		{ value: '50', label: '50 Amps' },
-		{ value: '60', label: '60 Amps' },
-		{ value: '70', label: '70 Amps' },
-		{ value: '80', label: '80 Amps' },
-		{ value: '90', label: '90 Amps' },
-		{ value: '100', label: '100 Amps' },
-	]
+	const pendingIntent =
+		fetcher.state === 'idle' ? undefined : fetcher.formData?.get('intent')
 
 	const getTitle = () => {
 		if (isEditing) {
-			return isOccupied ? `Edit Breaker at Position ${position}` : `Add Breaker at Position ${position}`
+			return isOccupied
+				? `Edit Breaker at Position ${position}`
+				: `Add Breaker at Position ${position}`
 		}
 		return `Add Breaker at Position ${position}`
 	}
@@ -70,32 +74,37 @@ export function BreakerModal({
 			<DialogContent className="sm:max-w-[400px]">
 				<DialogHeader>
 					<DialogTitle>{getTitle()}</DialogTitle>
-					<DialogDescription>
-						{getDescription()}
-					</DialogDescription>
+					<DialogDescription>{getDescription()}</DialogDescription>
 				</DialogHeader>
 
-				<Form method="post" className="space-y-4">
-					<input type="hidden" name="position" value={position} />
-					<input type="hidden" name="breakerId" value={breaker?.id || ''} />
-					
+				<fetcher.Form method="post" className="space-y-4">
+					{isEditing ? (
+						<input type="hidden" name="breakerId" value={breaker.id} />
+					) : (
+						<input type="hidden" name="position" value={position} />
+					)}
+
 					<Field
 						labelProps={{ children: 'Breaker Label (Optional)' }}
 						inputProps={{
 							name: 'label',
 							placeholder: 'e.g., Kitchen Outlets, Living Room Lights',
 							defaultValue: breaker?.label || '',
+							maxLength: BREAKER_LABEL_MAX,
 						}}
+						errors={result?.fieldErrors.label}
 					/>
 
 					<SelectField
 						labelProps={{ children: 'Amperage Rating' }}
 						selectProps={{
 							name: 'amperage',
-							defaultValue: breaker?.amperage?.toString() || defaultBreakerSize.toString(),
+							defaultValue:
+								breaker?.amperage?.toString() || defaultBreakerSize.toString(),
 						}}
 						options={amperageOptions}
 						placeholder="Select amperage"
+						errors={result?.fieldErrors.amperage}
 					/>
 
 					<div className="flex items-center space-x-2">
@@ -111,17 +120,27 @@ export function BreakerModal({
 						</label>
 					</div>
 
+					<ErrorList
+						errors={[
+							...(result?.formErrors ?? []),
+							...(result?.fieldErrors.position ?? []),
+							...(result?.fieldErrors.breakerId ?? []),
+						]}
+					/>
+
 					<DialogFooter className="gap-2">
 						{isEditing && isOccupied && (
-							<Button
+							<StatusButton
 								type="submit"
 								name="intent"
 								value="delete"
 								variant="destructive"
 								size="sm"
+								status={pendingIntent === 'delete' ? 'pending' : 'idle'}
+								disabled={fetcher.state !== 'idle'}
 							>
 								Remove Breaker
-							</Button>
+							</StatusButton>
 						)}
 						<Button
 							type="button"
@@ -130,15 +149,21 @@ export function BreakerModal({
 						>
 							Cancel
 						</Button>
-						<Button 
-							type="submit" 
-							name="intent" 
-							value={isEditing ? "update" : "create"}
+						<StatusButton
+							type="submit"
+							name="intent"
+							value={isEditing ? 'update' : 'create'}
+							status={
+								pendingIntent === 'create' || pendingIntent === 'update'
+									? 'pending'
+									: 'idle'
+							}
+							disabled={fetcher.state !== 'idle'}
 						>
 							{isEditing ? 'Update' : 'Add'} Breaker
-						</Button>
+						</StatusButton>
 					</DialogFooter>
-				</Form>
+				</fetcher.Form>
 			</DialogContent>
 		</Dialog>
 	)
