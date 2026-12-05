@@ -15,6 +15,7 @@ interface Panel {
 	rows: number
 	breakerCount: number
 	layout: string
+	defaultBreakerSize: number
 	breakers: Breaker[]
 }
 
@@ -54,18 +55,31 @@ export function PanelLayout({
 	const renderBreakerSlot = (position: number, side: 'left' | 'right') => {
 		const breaker = breakersByPosition.get(position)
 		const isOccupied = breaker?.isOccupied || false
+		const amperage = breaker?.amperage ?? panel.defaultBreakerSize
+		const description = breaker
+			? [
+					`${breaker.amperage}A`,
+					breaker.label,
+					isOccupied ? 'occupied' : 'not occupied',
+				]
+					.filter(Boolean)
+					.join(', ')
+			: 'empty'
 
 		return (
 			<div key={position} className="flex items-center gap-2">
 				{/* Amperage label on left side */}
 				{side === 'left' && (
 					<div className="text-muted-foreground w-8 text-center text-xs font-medium">
-						{isOccupied && breaker ? `${breaker.amperage}A` : '15A'}
+						{amperage}A
 					</div>
 				)}
 
 				{/* Breaker slot */}
 				<button
+					type="button"
+					aria-label={`Slot ${position}: ${description}`}
+					title={breaker?.label ?? undefined}
 					onClick={() => onBreakerClick?.(position, breaker)}
 					className={cn(
 						'relative flex h-12 w-16 items-center justify-center rounded border-2 text-sm font-bold text-white transition-all duration-200',
@@ -84,7 +98,7 @@ export function PanelLayout({
 				{/* Amperage label on right side */}
 				{side === 'right' && (
 					<div className="text-muted-foreground w-8 text-center text-xs font-medium">
-						{isOccupied && breaker ? `${breaker.amperage}A` : '15A'}
+						{amperage}A
 					</div>
 				)}
 			</div>

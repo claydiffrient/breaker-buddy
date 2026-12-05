@@ -223,21 +223,36 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						<div className="text-muted-foreground py-8 text-center">
 							<p className="mb-2">No breakers added yet</p>
 							<p className="text-sm">
-								Breaker management will be available in a future update
+								Click a slot in the panel layout to add one.
 							</p>
 						</div>
 					) : (
-						<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-							{panel.breakers.map((breaker) => (
-								<div key={breaker.id} className="rounded border p-4">
-									<p className="font-medium">Breaker {breaker.id}</p>
-									<p className="text-muted-foreground text-sm">
-										{breaker.fixtures.length} fixture
-										{breaker.fixtures.length !== 1 ? 's' : ''}
-									</p>
-								</div>
-							))}
-						</div>
+						<ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+							{[...panel.breakers]
+								.sort((a, b) => a.position - b.position)
+								.map((breaker) => (
+									<li key={breaker.id}>
+										<button
+											type="button"
+											onClick={() =>
+												handleBreakerClick(breaker.position, breaker)
+											}
+											className="hover:border-primary/50 focus-visible:ring-primary w-full rounded border p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+										>
+											<p className="font-medium">
+												Slot {breaker.position}
+												{breaker.label ? ` · ${breaker.label}` : ''}
+											</p>
+											<p className="text-muted-foreground text-sm">
+												{breaker.amperage}A ·{' '}
+												{breaker.isOccupied ? 'Occupied' : 'Not occupied'} ·{' '}
+												{breaker.fixtures.length} fixture
+												{breaker.fixtures.length !== 1 ? 's' : ''}
+											</p>
+										</button>
+									</li>
+								))}
+						</ul>
 					)}
 				</div>
 			</div>

@@ -61,12 +61,17 @@ test('Invalid panel submissions are rejected', async ({ page, login }) => {
 test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 	const user = await login()
 	const panel = await prisma.panel.create({
-		data: { ...createPanel(), breakerCount: 20, ownerId: user.id },
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			defaultBreakerSize: 20,
+			ownerId: user.id,
+		},
 	})
 	await page.goto(`/users/${user.username}/panels/${panel.id}`)
 
 	// Add a breaker in slot 1
-	await page.getByRole('button', { name: '[EMPTY]' }).first().click()
+	await page.getByRole('button', { name: 'Slot 1: empty' }).click()
 	const addDialog = page.getByRole('dialog', {
 		name: 'Add Breaker at Position 1',
 	})
@@ -87,7 +92,9 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 		.toEqual({ label: 'Kitchen Outlets', isOccupied: true })
 
 	// Edit it
-	await page.getByRole('button', { name: '1', exact: true }).click()
+	await page
+		.getByRole('button', { name: 'Slot 1: 20A, Kitchen Outlets, occupied' })
+		.click()
 	const editDialog = page.getByRole('dialog', {
 		name: 'Edit Breaker at Position 1',
 	})
@@ -108,9 +115,31 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 		.toBe('Kitchen Lights')
 
 	// Remove it
-	await page.getByRole('button', { name: '1', exact: true }).click()
+	await page.getByRole('button', { name: /^Slot 1: .*Kitchen Lights/ }).click()
 	await page.getByRole('button', { name: /remove breaker/i }).click()
 	await expect(editDialog).toBeHidden()
+
+	await expect
+		.poll(() => prisma.breaker.count({ where: { panelId: panel.id } }))
+		.toBe(0)
+})
+
+test('Users can remove a breaker that is not marked occupied', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: { ...createPanel(), breakerCount: 20, ownerId: user.id },
+	})
+	await prisma.breaker.create({
+		data: { position: 2, amperage: 30, isOccupied: false, panelId: panel.id },
+	})
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	await page.getByRole('button', { name: 'Slot 2: 30A, not occupied' }).click()
+	await page.getByRole('button', { name: /remove breaker/i }).click()
+	await expect(page.getByRole('dialog')).toBeHidden()
 
 	await expect
 		.poll(() => prisma.breaker.count({ where: { panelId: panel.id } }))
