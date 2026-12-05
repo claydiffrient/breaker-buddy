@@ -192,7 +192,8 @@ model Passkey {
 
 model Panel {
   id                 String @id @default(cuid())
-  label              String
+  label              String // shown as the panel's name
+  location           String @default("")
   orientation        String // "vertical" | "horizontal"
   rows               Int // 1 | 2
   breakerCount       Int // 1-100, even integers
@@ -208,6 +209,9 @@ model Panel {
 
   breakers Breaker[]
 
+  // The feeder breaker in another panel that supplies this one, if any
+  fedBy Breaker? @relation("SubpanelFeed")
+
   // non-unique foreign key
   @@index([ownerId])
   // This helps our order by in the user search
@@ -221,22 +225,36 @@ model Breaker {
   label      String? // Optional label for the breaker
   isOccupied Boolean @default(false) // Whether this slot is occupied
 
+  // SINGLE_POLE | DOUBLE_POLE | TANDEM_HORIZONTAL | TANDEM_VERTICAL | SUBPANEL_FEEDER
+  type        String @default("SINGLE_POLE")
+  poles       Int    @default(1)
+  positionEnd Int? // Second slot of a 2-pole breaker
+  // "" for whole-slot breakers, "A" or "B" for the halves of a tandem. Not
+  // nullable, so the unique index below also stops two whole-slot breakers
+  // in one slot (SQLite treats NULLs as distinct).
+  subPosition String @default("")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   panel   Panel  @relation(fields: [panelId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   panelId String
 
+  // The panel this breaker feeds (SUBPANEL_FEEDER only)
+  subpanel   Panel?  @relation("SubpanelFeed", fields: [subpanelId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  subpanelId String? @unique
+
   fixtures Fixture[]
 
-  // Ensure unique position per panel
-  @@unique([panelId, position])
+  // One breaker per slot, or one per tandem half
+  @@unique([panelId, position, subPosition])
   // non-unique foreign key
   @@index([panelId])
 }
 
 model Fixture {
-  id String @id @default(cuid())
+  id   String @id @default(cuid())
+  name String @default("")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

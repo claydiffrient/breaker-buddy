@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BREAKER_TYPES } from './breaker-rules.ts'
 
 export const ORIENTATIONS = ['vertical', 'horizontal'] as const
 export const ROW_COUNTS = [1, 2] as const
@@ -9,10 +10,11 @@ export const LAYOUTS = ['Odd | Even'] as const
 export const PANEL_AMPERAGES = [100, 125, 150, 200, 225, 400] as const
 export const DEFAULT_BREAKER_SIZES = [15, 20, 25, 30, 40, 50, 60] as const
 export const BREAKER_AMPERAGES = [
-	15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100,
+	15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200,
 ] as const
 
 export const PANEL_LABEL_MAX = 100
+export const PANEL_LOCATION_MAX = 100
 export const BREAKER_LABEL_MAX = 100
 
 function oneOf<T extends number>(values: readonly T[], message: string) {
@@ -30,6 +32,15 @@ export const PanelSchema = z.object({
 			PANEL_LABEL_MAX,
 			`Label must be ${PANEL_LABEL_MAX} characters or less`,
 		),
+	location: z
+		.string()
+		.trim()
+		.max(
+			PANEL_LOCATION_MAX,
+			`Location must be ${PANEL_LOCATION_MAX} characters or less`,
+		)
+		.optional()
+		.transform((value) => value ?? ''),
 	orientation: z.enum(ORIENTATIONS, { error: 'Choose an orientation' }),
 	rows: oneOf(ROW_COUNTS, 'Choose 1 or 2 rows'),
 	breakerCount: oneOf(BREAKER_COUNTS, 'Choose a breaker count'),
@@ -53,6 +64,17 @@ const breakerFields = {
 		.transform((value) => value || null),
 	amperage: oneOf(BREAKER_AMPERAGES, 'Choose an amperage'),
 	isOccupied: z.boolean().default(false),
+	type: z
+		.enum(BREAKER_TYPES, { error: 'Choose a breaker type' })
+		.default('SINGLE_POLE'),
+	subPosition: z
+		.enum(['', 'A', 'B'], { error: 'Choose A or B' })
+		.optional()
+		.transform((value) => value ?? ''),
+	subpanelId: z
+		.string()
+		.optional()
+		.transform((value) => value || null),
 }
 
 /**
