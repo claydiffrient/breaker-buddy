@@ -1,39 +1,31 @@
 # Production image for self-hosting (e.g. on a Raspberry Pi). Build from the
 # repository root:
 #   docker build -f other/Dockerfile -t breaker-buddy .
-# The base image is multi-arch, so this builds natively on arm64 and amd64.
+# The base images are multi-arch, so this builds natively on arm64 and amd64.
 # See docs/self-hosting.md.
 
-# base node image (keep in step with .nvmrc)
-FROM node:24-bookworm-slim AS base
+# The app builds on Debian, where all of the build tooling ships native
+# binaries, and runs on Alpine to keep the image small. Keep both Node versions
+# in step with .nvmrc.
+FROM node:24-bookworm-slim AS build-base
 
-# set for base and all layer that inherit from it
 ENV NODE_ENV=production
 
-# openssl for Prisma, sqlite3 for the database-cli shortcut
+# openssl for the Prisma CLI's schema engine
 RUN apt-get update && \
-  apt-get install -y --no-install-recommends openssl sqlite3 ca-certificates && \
+  apt-get install -y --no-install-recommends openssl ca-certificates && \
   rm -rf /var/lib/apt/lists/*
 
 # Install all node_modules, including dev dependencies
-FROM base AS deps
+FROM build-base AS deps
 
 WORKDIR /myapp
 
 ADD package.json package-lock.json .npmrc ./
 RUN npm ci --include=dev
 
-# Setup production node_modules
-FROM base AS production-deps
-
-WORKDIR /myapp
-
-COPY --from=deps /myapp/node_modules /myapp/node_modules
-ADD package.json package-lock.json .npmrc ./
-RUN npm prune --omit=dev
-
 # Build the app
-FROM base AS build
+FROM build-base AS build
 
 ARG COMMIT_SHA
 ENV COMMIT_SHA=$COMMIT_SHA
@@ -61,8 +53,24 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN,required=false \
   fi && \
   npm run build
 
+# Production node_modules, installed on Alpine so native modules match the
+# runtime. Then drop what the server never loads: Sentry's build-time CLI,
+# sharp's glibc binaries and Prisma's query compilers for other databases.
+FROM node:24-alpine AS production-deps
+
+WORKDIR /myapp
+
+ADD package.json package-lock.json .npmrc ./
+RUN npm ci --omit=dev && \
+  rm -rf node_modules/sentry node_modules/@sentry/bundler-plugins \
+  node_modules/@img/sharp-linux-* node_modules/@img/sharp-libvips-linux-* && \
+  find node_modules/@prisma/client/runtime -name 'query_compiler_*' ! -name '*.sqlite.*' -delete
+
 # Finally, build the production image with minimal footprint
-FROM base
+FROM node:24-alpine
+
+# sqlite for the database-cli shortcut
+RUN apk add --no-cache sqlite
 
 # Everything that must survive a restart lives under /data. Mount a volume
 # there (docker-compose.yml does).
@@ -73,8 +81,6 @@ ENV CACHE_DATABASE_PATH="$DATA_DIR/cache.db"
 ENV UPLOADS_DIR="$DATA_DIR/uploads"
 ENV PORT="3000"
 ENV NODE_ENV="production"
-# For WAL support: https://github.com/prisma/prisma-engines/issues/4675#issuecomment-1914383246
-ENV PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK="1"
 
 # add shortcut for connecting to database CLI
 RUN printf '#!/bin/sh\nset -x\nsqlite3 "$DATABASE_PATH"\n' > /usr/local/bin/database-cli && chmod +x /usr/local/bin/database-cli
@@ -91,11 +97,13 @@ COPY --from=production-deps /myapp/node_modules /myapp/node_modules
 
 COPY --from=build /myapp/server-build /myapp/server-build
 COPY --from=build /myapp/build /myapp/build
+# the image resource route serves files from public/ (e.g. the default avatar)
+COPY --from=build /myapp/public /myapp/public
 COPY --from=build /myapp/package.json /myapp/package.json
-COPY --from=build /myapp/prisma.config.ts /myapp/prisma.config.ts
 COPY --from=build /myapp/prisma /myapp/prisma
 COPY --from=build /myapp/app/components/ui/icons /myapp/app/components/ui/icons
 COPY --from=build /myapp/index.js /myapp/index.js
+COPY other/migrate.ts /myapp/other/migrate.ts
 COPY other/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p ${DATA_DIR}

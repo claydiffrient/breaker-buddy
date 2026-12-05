@@ -5,7 +5,7 @@ set -e
 
 mkdir -p "$DATA_DIR" "$UPLOADS_DIR"
 
-npx prisma migrate deploy
+node /myapp/other/migrate.ts
 
 # WAL mode reduces lock contention between requests (the setting persists in
 # the database file). The app creates the cache database on first start.
