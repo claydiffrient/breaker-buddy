@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   lint:
-    name: ⬣ ESLint
+    name: ✅ Check (format, lint, types)
     runs-on: ubuntu-22.04
     steps:
       - name: ⬇️ Checkout repo
@@ -36,11 +36,11 @@ jobs:
       - name: 🛠 Setup Database
         run: npx prisma migrate deploy && npx prisma generate --sql
 
-      - name: 🔬 Lint
-        run: npm run lint
+      - name: ✅ Format, lint and type check
+        run: npm run check
 
   typecheck:
-    name: ʦ TypeScript
+    name: 🏗 Build
     runs-on: ubuntu-22.04
     steps:
       - name: ⬇️ Checkout repo
@@ -63,9 +63,6 @@ jobs:
       # the Prisma client is generated into app/generated, so build after it
       - name: 🏗 Build
         run: npm run build
-
-      - name: 🔎 Type check
-        run: npm run typecheck --if-present
 
   vitest:
     name: ⚡ Vitest

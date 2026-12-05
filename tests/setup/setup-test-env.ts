@@ -4,7 +4,7 @@ import '#app/utils/env.server.ts'
 // we need these to be imported first 👆
 
 import { cleanup } from '@testing-library/react'
-import { afterEach, beforeEach, vi, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, vi, type MockInstance } from 'vite-plus/test'
 import { server } from '#tests/mocks/index.ts'
 import './custom-matchers.ts'
 

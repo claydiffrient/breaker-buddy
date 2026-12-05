@@ -27,3 +27,4 @@ node_modules
 /app/generated
 /app/components/ui/icons
 .react-router/
+.vitest/
