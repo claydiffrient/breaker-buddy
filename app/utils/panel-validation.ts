@@ -109,18 +109,18 @@ export type FormResult =
 
 export const FIXTURE_NAME_MAX = 100
 
-const fixtureName = z
+export const FixtureNameSchema = z
 	.string({ error: 'Name is required' })
 	.trim()
 	.min(1, 'Name is required')
 	.max(FIXTURE_NAME_MAX, `Name must be ${FIXTURE_NAME_MAX} characters or less`)
 
 export const FixtureActionSchema = z.discriminatedUnion('intent', [
-	z.object({ intent: z.literal('create-fixture'), name: fixtureName }),
+	z.object({ intent: z.literal('create-fixture'), name: FixtureNameSchema }),
 	z.object({
 		intent: z.literal('update-fixture'),
 		fixtureId: z.string().min(1, 'Fixture ID is required'),
-		name: fixtureName,
+		name: FixtureNameSchema,
 		// Moving the fixture to another of the user's breakers
 		breakerId: z.string().min(1, 'Choose a breaker'),
 	}),

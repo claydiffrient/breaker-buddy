@@ -42,6 +42,8 @@ npx epicli
 
 ## Docs
 
+- [Connecting AI agents over MCP](./docs/mcp.md)
+
 [Read the docs](https://github.com/epicweb-dev/epic-stack/blob/main/docs)
 (please 🙏).
 
