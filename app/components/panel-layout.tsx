@@ -20,6 +20,10 @@ interface Panel {
 	label: string
 	breakerCount: number
 	defaultBreakerSize: number
+	/** Slot numbering: "Odd | Even" (two columns) or "Sequential" (one line) */
+	layout: string
+	/** How a "Sequential" panel's line is drawn: a row or a column */
+	orientation: string
 	breakers: Breaker[]
 }
 
@@ -97,6 +101,28 @@ export function PanelLayout({
 		}
 	}
 
+	const sequential = panel.layout === 'Sequential'
+	// The slot a 2-pole breaker's second pole normally takes is drawn joined
+	// to the first: below it in "Odd | Even", next to it in "Sequential"
+	const joinedEnd = (breaker: Breaker) =>
+		breaker.positionEnd === breaker.position + (sequential ? 1 : 2)
+	// A horizontal "Sequential" panel is one row of tall, upright breakers,
+	// each with its slot number above its label
+	const horizontal = panel.orientation === 'horizontal'
+	const upright = sequential && horizontal
+	const slotHeight = upright ? 'h-full' : ROW_HEIGHT
+	const lines = (top: React.ReactNode, rest: React.ReactNode) =>
+		upright ? (
+			<>
+				<span>{top}</span>
+				<span className="line-clamp-4 wrap-anywhere">{rest}</span>
+			</>
+		) : (
+			<span className="truncate">
+				{top} · {rest}
+			</span>
+		)
+
 	// Odd slots run down the left, even slots down the right
 	const leftPositions: number[] = []
 	const rightPositions: number[] = []
@@ -112,6 +138,7 @@ export function PanelLayout({
 		const name = `Slot ${selection.position}${selection.subPosition}`
 		const classes = cn(
 			'relative flex min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden rounded border-2 px-1 text-xs font-bold',
+			upright && 'flex-col px-0.5 py-2 text-center',
 			slotClasses(selection.breaker),
 			className,
 		)
@@ -164,11 +191,15 @@ export function PanelLayout({
 		const protection = breakerProtection(breaker)
 		return (
 			<>
-				<span className="truncate">
-					{slotLabel} ·{' '}
-					{onSelect || !breaker.label ? `${breaker.amperage}A` : breaker.label}
-					{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
-				</span>
+				{lines(
+					slotLabel,
+					<>
+						{onSelect || !breaker.label
+							? `${breaker.amperage}A`
+							: breaker.label}
+						{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
+					</>,
+				)}
 				{protection ? (
 					<span
 						title={protection.long}
@@ -189,14 +220,12 @@ export function PanelLayout({
 		// Second pole of a breaker that starts in another slot
 		const spanning = secondPoleOf.get(position)
 		if (spanning && !whole && tandems.length === 0) {
-			// A 2-pole breaker directly above spans this row, drawn there
-			if (spanning.positionEnd === spanning.position + 2) return null
+			// Drawn as one element with the slot where the breaker starts
+			if (joinedEnd(spanning)) return null
 			return slotButton(
 				{ position: spanning.position, subPosition: '', breaker: spanning },
-				ROW_HEIGHT,
-				<span className="truncate">
-					{position} · pole 2 of {spanning.position}
-				</span>,
+				slotHeight,
+				lines(position, `pole 2 of ${spanning.position}`),
 			)
 		}
 
@@ -210,6 +239,8 @@ export function PanelLayout({
 					'',
 					breaker ? (
 						breakerContent(breaker, `${position}${half}`)
+					) : upright ? (
+						lines(`${position}${half}`, 'empty')
 					) : (
 						<span>{`${position}${half} empty`}</span>
 					),
@@ -219,7 +250,7 @@ export function PanelLayout({
 				<div
 					className={cn(
 						'flex min-w-0 flex-1 gap-0.5',
-						ROW_HEIGHT,
+						slotHeight,
 						vertical ? 'flex-col' : 'flex-row',
 					)}
 				>
@@ -229,23 +260,24 @@ export function PanelLayout({
 		}
 
 		if (whole) {
-			const tall = whole.positionEnd === whole.position + 2
-			const across = whole.positionEnd != null && !tall
+			const joined = joinedEnd(whole)
 			return slotButton(
 				{ position, subPosition: '', breaker: whole },
-				// A tall breaker fills its two-row wrapper
-				tall ? '' : ROW_HEIGHT,
+				// A joined breaker fills its two-slot wrapper
+				joined ? '' : slotHeight,
 				breakerContent(
 					whole,
-					tall || across ? `${position}–${whole.positionEnd}` : `${position}`,
+					whole.positionEnd != null
+						? `${position}–${whole.positionEnd}`
+						: `${position}`,
 				),
 			)
 		}
 
 		return slotButton(
 			{ position, subPosition: '' },
-			ROW_HEIGHT,
-			<span>{position} · empty</span>,
+			slotHeight,
+			upright ? lines(position, 'empty') : <span>{position} · empty</span>,
 		)
 	}
 
@@ -254,9 +286,7 @@ export function PanelLayout({
 			{positions.map((position) => {
 				const slot = renderSlot(position)
 				if (!slot) return null
-				const tall = (byStart.get(position) ?? []).some(
-					(b) => b.positionEnd === b.position + 2,
-				)
+				const tall = (byStart.get(position) ?? []).some(joinedEnd)
 				return (
 					<div
 						key={position}
@@ -271,6 +301,60 @@ export function PanelLayout({
 					</div>
 				)
 			})}
+		</div>
+	)
+
+	// "Sequential": slots 1..N in one row or column, with the bus bar along it
+	const renderLine = () => (
+		<div className={cn(horizontal && 'overflow-x-auto')}>
+			<div
+				className={cn('flex gap-2', horizontal ? 'flex-col' : 'flex-row')}
+				// Narrow screens scroll the row rather than squeeze its slots
+				style={
+					horizontal
+						? { minWidth: `calc(${panel.breakerCount} * 4rem)` }
+						: undefined
+				}
+			>
+				<div
+					className={cn(
+						'grid min-w-0 flex-1 gap-2',
+						upright ? 'auto-rows-[9rem]' : 'auto-rows-[3rem]',
+					)}
+					style={
+						horizontal
+							? {
+									gridTemplateColumns: `repeat(${panel.breakerCount}, minmax(0, 1fr))`,
+								}
+							: undefined
+					}
+				>
+					{Array.from({ length: panel.breakerCount }, (_, i) => i + 1).map(
+						(position) => {
+							const slot = renderSlot(position)
+							if (!slot) return null
+							const joined = (byStart.get(position) ?? []).some(joinedEnd)
+							return (
+								<div
+									key={position}
+									className={cn(
+										'flex min-w-0 items-stretch',
+										joined && (horizontal ? 'col-span-2' : 'row-span-2'),
+									)}
+								>
+									{slot}
+								</div>
+							)
+						},
+					)}
+				</div>
+				<div
+					className={cn(
+						'shrink-0 rounded-sm bg-blue-600',
+						horizontal ? 'h-3' : 'order-first w-3',
+					)}
+				/>
+			</div>
 		</div>
 	)
 
@@ -290,10 +374,14 @@ export function PanelLayout({
 
 			{/* Dark background like a real panel; blue strips are the bus bars */}
 			<div className="rounded-lg border-2 border-slate-700 bg-slate-800 p-3 sm:p-6">
-				<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 sm:gap-4">
-					{renderColumn(leftPositions, 'left')}
-					{renderColumn(rightPositions, 'right')}
-				</div>
+				{sequential ? (
+					renderLine()
+				) : (
+					<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 sm:gap-4">
+						{renderColumn(leftPositions, 'left')}
+						{renderColumn(rightPositions, 'right')}
+					</div>
+				)}
 			</div>
 		</div>
 	)

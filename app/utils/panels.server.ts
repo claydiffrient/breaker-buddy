@@ -11,6 +11,7 @@ import { z } from 'zod'
 import {
 	checkFeeder,
 	checkFixtureBreaker,
+	checkLayoutChange,
 	checkPanelDelete,
 	checkPlacement,
 	isTwoPole,
@@ -89,7 +90,7 @@ export async function updatePanel(
 ): Promise<ServiceResult> {
 	const panel = await prisma.panel.findFirst({
 		where: { id: panelId, ownerId: userId },
-		select: { id: true },
+		select: { id: true, layout: true },
 	})
 	if (!panel) return fail('Panel not found', 404)
 
@@ -106,6 +107,20 @@ export async function updatePanel(
 			subPosition: true,
 		},
 	})
+	const layoutError = checkLayoutChange({
+		currentLayout: panel.layout,
+		newLayout: submission.data.layout,
+		hasTwoPoleBreaker: breakers.some((breaker) => isTwoPole(breaker.type)),
+	})
+	if (layoutError) {
+		return {
+			ok: false,
+			status: 400,
+			fieldErrors: { layout: [layoutError] },
+			formErrors: [],
+		}
+	}
+
 	const highestSlot = Math.max(0, ...breakers.flatMap(occupiedSlots))
 	if (highestSlot > submission.data.breakerCount) {
 		return {
@@ -195,7 +210,7 @@ export async function changeBreaker(
 ): Promise<ServiceResult<{ id: string } | null>> {
 	const panel = await prisma.panel.findFirst({
 		where: { id: panelId, ownerId: userId },
-		select: { id: true, breakerCount: true },
+		select: { id: true, breakerCount: true, layout: true },
 	})
 	if (!panel) return fail('Panel not found', 404)
 
@@ -241,7 +256,7 @@ export async function changeBreaker(
 		positionEnd: twoPole
 			? existing && isTwoPole(existing.type) && existing.positionEnd != null
 				? existing.positionEnd
-				: secondPoleSlot(position)
+				: secondPoleSlot(position, panel.layout)
 			: null,
 		subPosition: breaker.subPosition,
 	}

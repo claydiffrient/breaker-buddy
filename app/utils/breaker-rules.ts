@@ -39,12 +39,35 @@ export function isTwoPole(type: string) {
 }
 
 /**
- * The second slot of a new 2-pole breaker. In an "Odd | Even" panel, odd
- * slots run down the left and even slots down the right, so the slot directly
- * below N is N + 2.
+ * The second slot of a new 2-pole breaker, which depends on how the panel
+ * numbers its slots:
+ * - "Odd | Even": odd slots run down the left and even slots down the right,
+ *   so the slot directly below N is N + 2.
+ * - "Sequential": slots run 1..N in one line, so the next slot is N + 1.
+ *
+ * A 2-pole breaker in the panel's last slot gets a second slot past the end,
+ * which `checkPlacement` rejects.
  */
-export function secondPoleSlot(position: number) {
-	return position + 2
+export function secondPoleSlot(position: number, layout: string) {
+	return layout === 'Sequential' ? position + 1 : position + 2
+}
+
+/**
+ * A panel's layout can't change while it has 2-pole breakers: their stored
+ * second slots follow the old numbering, and moving them could collide with
+ * other breakers.
+ */
+export function checkLayoutChange({
+	currentLayout,
+	newLayout,
+	hasTwoPoleBreaker,
+}: {
+	currentLayout: string
+	newLayout: string
+	hasTwoPoleBreaker: boolean
+}): string | null {
+	if (currentLayout === newLayout || !hasTwoPoleBreaker) return null
+	return 'Remove this panel’s 2-pole breakers before changing its layout'
 }
 
 export interface BreakerPlacement {

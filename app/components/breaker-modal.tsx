@@ -39,6 +39,8 @@ interface BreakerModalProps {
 	result?: Extract<FormResult, { status: 'error' }>
 	selection: SlotSelection
 	defaultBreakerSize: number
+	/** The panel's slot numbering, which decides a 2-pole's second slot */
+	panelLayout: string
 	subpanelOptions: SubpanelOption[]
 	/** The breaker's own page, where its fixtures are managed */
 	breakerHref?: string
@@ -64,6 +66,7 @@ export function BreakerModal({
 	result,
 	selection,
 	defaultBreakerSize,
+	panelLayout,
 	subpanelOptions,
 	breakerHref,
 }: BreakerModalProps) {
@@ -82,7 +85,7 @@ export function BreakerModal({
 		: addingTandemHalf
 			? `Slot ${position}${selection.subPosition}`
 			: isTwoPole(type)
-				? `Slots ${position}–${secondPoleSlot(position)}`
+				? `Slots ${position}–${secondPoleSlot(position, panelLayout)}`
 				: `Slot ${position}`
 	const title = isEditing ? `Edit Breaker · ${where}` : `Add Breaker · ${where}`
 	const description = isEditing

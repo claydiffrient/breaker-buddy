@@ -35,6 +35,8 @@ export async function loader({ params }: Route.LoaderArgs) {
 					label: true,
 					location: true,
 					breakerCount: true,
+					layout: true,
+					orientation: true,
 					defaultBreakerSize: true,
 					panelAmperage: true,
 					breakers: {

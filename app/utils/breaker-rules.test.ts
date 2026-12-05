@@ -25,7 +25,7 @@ function doublePole(position: number, id = `d${position}`): BreakerPlacement {
 		id,
 		type: 'DOUBLE_POLE',
 		position,
-		positionEnd: secondPoleSlot(position),
+		positionEnd: secondPoleSlot(position, 'Odd | Even'),
 		subPosition: '',
 	}
 }
@@ -45,6 +45,22 @@ function tandem(
 }
 
 describe('checkPlacement', () => {
+	test('a 2-pole breaker takes the next slot in a Sequential panel, and not the last slot', () => {
+		const at = (position: number): BreakerPlacement => ({
+			type: 'DOUBLE_POLE',
+			position,
+			positionEnd: secondPoleSlot(position, 'Sequential'),
+			subPosition: '',
+		})
+		expect(occupiedSlots(at(5))).toEqual([5, 6])
+		expect(
+			checkPlacement({ breaker: at(5), others: [], breakerCount: 6 }),
+		).toBeNull()
+		expect(
+			checkPlacement({ breaker: at(6), others: [], breakerCount: 6 }),
+		).toBe('Breaker is outside this panel')
+	})
+
 	test('a 2-pole breaker covers the slot below it in an Odd | Even panel', () => {
 		expect(occupiedSlots(doublePole(1))).toEqual([1, 3])
 	})
