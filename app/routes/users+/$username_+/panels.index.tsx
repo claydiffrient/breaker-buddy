@@ -1,6 +1,8 @@
 import { data, Link, redirect } from 'react-router'
 import { z } from 'zod'
-import { AddPanelModal } from '#app/components/add-panel-modal.tsx'
+import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
+import { Button } from '#app/components/ui/button.tsx'
+import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { PanelSchema, type FormResult } from '#app/utils/panel-validation.ts'
@@ -28,6 +30,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		select: {
 			id: true,
 			label: true,
+			location: true,
 			orientation: true,
 			rows: true,
 			breakerCount: true,
@@ -36,6 +39,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			defaultBreakerSize: true,
 			createdAt: true,
 			updatedAt: true,
+			_count: { select: { breakers: true } },
+			fedBy: { select: { panel: { select: { label: true } } } },
 		},
 	})
 
@@ -68,7 +73,15 @@ export default function PanelsIndexRoute({ loaderData }: Route.ComponentProps) {
 		<div className="container pt-12">
 			<div className="mb-8 flex items-center justify-between">
 				<h1 className="text-h1">Panels</h1>
-				<AddPanelModal />
+				<PanelFormModal
+					trigger={
+						<Button>
+							<Icon name="plus" className="mr-2">
+								Add Panel
+							</Icon>
+						</Button>
+					}
+				/>
 			</div>
 
 			{loaderData.panels.length === 0 ? (
@@ -88,14 +101,20 @@ export default function PanelsIndexRoute({ loaderData }: Route.ComponentProps) {
 							to={`/users/${loaderData.username}/panels/${panel.id}`}
 							className="hover:border-primary/50 focus:ring-primary block cursor-pointer rounded-lg border p-6 transition-all hover:shadow-md focus:ring-2 focus:ring-offset-2 focus:outline-none"
 						>
-							<h3 className="mb-2 text-lg font-semibold">{panel.label}</h3>
-							<div className="text-muted-foreground space-y-1 text-sm">
-								<p>
-									{panel.orientation} • {panel.rows} row
-									{panel.rows > 1 ? 's' : ''}
+							<h3 className="text-lg font-semibold">{panel.label}</h3>
+							{panel.location ? (
+								<p className="text-muted-foreground mb-2 text-sm">
+									{panel.location}
 								</p>
-								<p>{panel.breakerCount} breakers</p>
+							) : null}
+							<div className="text-muted-foreground mt-2 space-y-1 text-sm">
+								<p>
+									{panel._count.breakers} breaker
+									{panel._count.breakers === 1 ? '' : 's'} in{' '}
+									{panel.breakerCount} slots
+								</p>
 								<p>{panel.panelAmperage} amps</p>
+								{panel.fedBy ? <p>Fed from {panel.fedBy.panel.label}</p> : null}
 							</div>
 							<div className="text-primary mt-3 text-xs font-medium">
 								Click to manage breakers →

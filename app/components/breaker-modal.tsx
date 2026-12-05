@@ -1,10 +1,19 @@
+import { useState } from 'react'
 import { type FetcherWithComponents } from 'react-router'
+import {
+	BREAKER_TYPE_LABELS,
+	BREAKER_TYPES,
+	isTandem,
+	isTwoPole,
+	secondPoleSlot,
+} from '#app/utils/breaker-rules.ts'
 import {
 	BREAKER_AMPERAGES,
 	BREAKER_LABEL_MAX,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
 import { ErrorList, Field, SelectField } from './forms.tsx'
+import { type Breaker, type SlotSelection } from './panel-layout.tsx'
 import { Button } from './ui/button.tsx'
 import {
 	Dialog,
@@ -16,12 +25,11 @@ import {
 } from './ui/dialog.tsx'
 import { StatusButton } from './ui/status-button.tsx'
 
-interface Breaker {
+export interface SubpanelOption {
 	id: string
-	position: number
-	amperage: number
-	label: string | null
-	isOccupied: boolean
+	label: string
+	/** id of the breaker that already feeds this panel, if any */
+	fedById: string | null
 }
 
 interface BreakerModalProps {
@@ -29,9 +37,9 @@ interface BreakerModalProps {
 	onOpenChange: (open: boolean) => void
 	fetcher: FetcherWithComponents<FormResult>
 	result?: Extract<FormResult, { status: 'error' }>
-	position: number
-	breaker?: Breaker
+	selection: SlotSelection
 	defaultBreakerSize: number
+	subpanelOptions: SubpanelOption[]
 }
 
 const amperageOptions = BREAKER_AMPERAGES.map((amps) => ({
@@ -39,41 +47,129 @@ const amperageOptions = BREAKER_AMPERAGES.map((amps) => ({
 	label: `${amps} Amps`,
 }))
 
+function slotName(
+	breaker: Pick<Breaker, 'position' | 'positionEnd' | 'subPosition'>,
+) {
+	return breaker.positionEnd != null
+		? `Slots ${breaker.position}–${breaker.positionEnd}`
+		: `Slot ${breaker.position}${breaker.subPosition}`
+}
+
 export function BreakerModal({
 	open,
 	onOpenChange,
 	fetcher,
 	result,
-	position,
-	breaker,
+	selection,
 	defaultBreakerSize,
+	subpanelOptions,
 }: BreakerModalProps) {
+	const { breaker, partner, position } = selection
 	const isEditing = !!breaker
-	const isOccupied = breaker?.isOccupied || false
+	// Adding the second half of a tandem fixes its type and half
+	const addingTandemHalf = !breaker && !!partner
+	const [type, setType] = useState<string>(
+		breaker?.type ?? partner?.type ?? 'SINGLE_POLE',
+	)
 	const pendingIntent =
 		fetcher.state === 'idle' ? undefined : fetcher.formData?.get('intent')
 
-	const title = isEditing
-		? `Edit Breaker at Position ${position}`
-		: `Add Breaker at Position ${position}`
+	const where = breaker
+		? slotName(breaker)
+		: addingTandemHalf
+			? `Slot ${position}${selection.subPosition}`
+			: isTwoPole(type)
+				? `Slots ${position}–${secondPoleSlot(position)}`
+				: `Slot ${position}`
+	const title = isEditing ? `Edit Breaker · ${where}` : `Add Breaker · ${where}`
 	const description = isEditing
-		? 'Modify the breaker settings or remove it from this position.'
-		: 'Configure the breaker for this panel position.'
+		? 'Change the breaker or remove it from the panel.'
+		: 'Configure the breaker for this slot.'
+
+	// A panel already fed by another breaker can't be chosen
+	const feedable = subpanelOptions.filter(
+		(option) => !option.fedById || option.fedById === breaker?.id,
+	)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-[400px]">
+			<DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[420px]">
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>{description}</DialogDescription>
 				</DialogHeader>
 
-				<fetcher.Form method="post" className="space-y-4">
+				<fetcher.Form method="post" className="space-y-2">
 					{isEditing ? (
 						<input type="hidden" name="breakerId" value={breaker.id} />
 					) : (
 						<input type="hidden" name="position" value={position} />
 					)}
+
+					{addingTandemHalf ? (
+						<>
+							<input type="hidden" name="type" value={partner.type} />
+							<input
+								type="hidden"
+								name="subPosition"
+								value={selection.subPosition}
+							/>
+						</>
+					) : (
+						<SelectField
+							labelProps={{ children: 'Breaker Type' }}
+							selectProps={{
+								name: 'type',
+								defaultValue: type,
+								onValueChange: setType,
+							}}
+							options={BREAKER_TYPES.map((value) => ({
+								value,
+								label: BREAKER_TYPE_LABELS[value],
+							}))}
+							errors={result?.fieldErrors.type}
+						/>
+					)}
+
+					{isTandem(type) && !addingTandemHalf ? (
+						<SelectField
+							// Remount so the default follows a type change
+							key={`half-${type}`}
+							labelProps={{ children: 'Tandem Half' }}
+							selectProps={{
+								name: 'subPosition',
+								defaultValue:
+									breaker?.subPosition || selection.subPosition || 'A',
+							}}
+							options={[
+								{ value: 'A', label: 'A' },
+								{ value: 'B', label: 'B' },
+							]}
+							errors={result?.fieldErrors.subPosition}
+						/>
+					) : null}
+
+					{type === 'SUBPANEL_FEEDER' ? (
+						feedable.length > 0 ? (
+							<SelectField
+								labelProps={{ children: 'Feeds Panel' }}
+								selectProps={{
+									name: 'subpanelId',
+									defaultValue: breaker?.subpanel?.id ?? feedable[0]!.id,
+								}}
+								options={feedable.map((option) => ({
+									value: option.id,
+									label: option.label,
+								}))}
+								errors={result?.fieldErrors.subpanelId}
+							/>
+						) : (
+							<p className="text-muted-foreground pb-4 text-sm">
+								Create the subpanel first: a feeder needs another of your panels
+								to feed.
+							</p>
+						)
+					) : null}
 
 					<Field
 						labelProps={{ children: 'Breaker Label (Optional)' }}
@@ -98,12 +194,12 @@ export function BreakerModal({
 						errors={result?.fieldErrors.amperage}
 					/>
 
-					<div className="flex items-center space-x-2">
+					<div className="flex items-center space-x-2 pb-4">
 						<input
 							type="checkbox"
 							id="isOccupied"
 							name="isOccupied"
-							defaultChecked={isOccupied}
+							defaultChecked={breaker?.isOccupied ?? false}
 							className="rounded border-gray-300"
 						/>
 						<label htmlFor="isOccupied" className="text-sm font-medium">

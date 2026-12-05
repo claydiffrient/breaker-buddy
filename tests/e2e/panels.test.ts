@@ -29,7 +29,7 @@ test('Users can create a panel', async ({ page, login }) => {
 	await page.goto(`/users/${user.username}/panels`)
 
 	await page.getByRole('button', { name: /add panel/i }).click()
-	await page.getByRole('textbox', { name: /panel label/i }).fill('Main Panel')
+	await page.getByRole('textbox', { name: /^name$/i }).fill('Main Panel')
 	await page.getByRole('button', { name: /create panel/i }).click()
 
 	await expect(page).toHaveURL(
@@ -91,7 +91,7 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 	// Add a breaker in slot 1
 	await page.getByRole('button', { name: 'Slot 1: empty' }).click()
 	const addDialog = page.getByRole('dialog', {
-		name: 'Add Breaker at Position 1',
+		name: 'Add Breaker · Slot 1',
 	})
 	await addDialog
 		.getByRole('textbox', { name: /breaker label/i })
@@ -114,7 +114,7 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 		.getByRole('button', { name: 'Slot 1: 20A, Kitchen Outlets, occupied' })
 		.click()
 	const editDialog = page.getByRole('dialog', {
-		name: 'Edit Breaker at Position 1',
+		name: 'Edit Breaker · Slot 1',
 	})
 	await editDialog
 		.getByRole('textbox', { name: /breaker label/i })
@@ -292,7 +292,7 @@ test('The panel list shows only your panels and opens one', async ({
 	await expect(cards).toHaveCount(2)
 	await expect(cards.nth(0)).toContainText('Garage Subpanel')
 	await expect(cards.nth(1)).toContainText('Main Panel')
-	await expect(cards.nth(1)).toContainText('42 breakers')
+	await expect(cards.nth(1)).toContainText('0 breakers in 42 slots')
 	await expect(cards.nth(1)).toContainText('225 amps')
 	await expect(page.getByText('Neighbor Panel')).toHaveCount(0)
 
@@ -369,10 +369,10 @@ test('The add panel form shows validation errors', async ({ page, login }) => {
 	await page.getByRole('button', { name: /add panel/i }).click()
 	const dialog = page.getByRole('dialog', { name: 'Add New Panel' })
 	// Whitespace gets past the browser's required check but not the server's
-	await dialog.getByRole('textbox', { name: /panel label/i }).fill('   ')
+	await dialog.getByRole('textbox', { name: /^name$/i }).fill('   ')
 	await dialog.getByRole('button', { name: /create panel/i }).click()
 
-	await expect(dialog.getByText('Label is required')).toBeVisible()
+	await expect(dialog.getByText('Name is required')).toBeVisible()
 	expect(await prisma.panel.count({ where: { ownerId: user.id } })).toBe(0)
 })
 
@@ -385,7 +385,7 @@ test('Cancelling the add panel form creates nothing', async ({
 
 	await page.getByRole('button', { name: /add panel/i }).click()
 	const dialog = page.getByRole('dialog', { name: 'Add New Panel' })
-	await dialog.getByRole('textbox', { name: /panel label/i }).fill('Nope')
+	await dialog.getByRole('textbox', { name: /^name$/i }).fill('Nope')
 	await dialog.getByRole('button', { name: /cancel/i }).click()
 
 	await expect(dialog).toBeHidden()
@@ -618,4 +618,198 @@ test('Signed-out visitors cannot change breakers', async ({
 	expect(
 		await prisma.breaker.count({ where: { panelId: panel.id, label: 'Kept' } }),
 	).toBe(1)
+})
+
+test('Users can edit a panel’s name, location and size', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			label: 'Main',
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: { create: { position: 11, amperage: 20 } },
+		},
+	})
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	await page.getByRole('button', { name: 'Edit' }).click()
+	const dialog = page.getByRole('dialog', { name: 'Edit Panel' })
+	await dialog.getByRole('textbox', { name: /^name$/i }).fill('Main Panel')
+	await dialog.getByRole('textbox', { name: /location/i }).fill('Basement')
+
+	// Too few slots for the breaker in slot 11
+	await dialog.getByRole('combobox', { name: 'Breaker Count' }).click()
+	await page.getByRole('option', { name: '10', exact: true }).click()
+	await dialog.getByRole('button', { name: /save changes/i }).click()
+	await expect(
+		dialog.getByText('Slot 11 has a breaker; choose at least 11 slots'),
+	).toBeVisible()
+
+	await dialog.getByRole('combobox', { name: 'Breaker Count' }).click()
+	await page.getByRole('option', { name: '12', exact: true }).click()
+	await dialog.getByRole('button', { name: /save changes/i }).click()
+	await expect(dialog).toBeHidden()
+	await expect(page.getByRole('heading', { name: 'Main Panel' })).toBeVisible()
+	await expect(page.getByText('Basement')).toBeVisible()
+	expect(
+		await prisma.panel.findUnique({
+			where: { id: panel.id },
+			select: { label: true, location: true, breakerCount: true },
+		}),
+	).toEqual({ label: 'Main Panel', location: 'Basement', breakerCount: 12 })
+})
+
+test('A panel can be deleted only once it is empty', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			label: 'Old Panel',
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: { create: { position: 1, amperage: 20 } },
+		},
+	})
+	const path = `/users/${user.username}/panels/${panel.id}`
+	await page.goto(path)
+
+	await page.getByRole('button', { name: 'Delete' }).click()
+	const dialog = page.getByRole('dialog', { name: 'Delete Panel' })
+	await expect(
+		dialog.getByText('Remove this panel’s 1 breaker first'),
+	).toBeVisible()
+	await expect(
+		dialog.getByRole('button', { name: 'Delete Panel' }),
+	).toBeDisabled()
+
+	// The server refuses too
+	const refused = await page.request.post(path, {
+		form: { intent: 'delete-panel' },
+	})
+	expect(refused.status()).toBe(409)
+
+	await prisma.breaker.deleteMany({ where: { panelId: panel.id } })
+	await page.reload()
+	await page.getByRole('button', { name: 'Delete' }).click()
+	await dialog.getByRole('button', { name: 'Delete Panel' }).click()
+
+	await expect(page).toHaveURL(`/users/${user.username}/panels`)
+	expect(await prisma.panel.count({ where: { id: panel.id } })).toBe(0)
+})
+
+test('Users can add double-pole, tandem and feeder breakers', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const [main, garage] = await Promise.all([
+		prisma.panel.create({
+			data: {
+				...createPanel(),
+				label: 'Main',
+				breakerCount: 20,
+				defaultBreakerSize: 20,
+				ownerId: user.id,
+			},
+		}),
+		prisma.panel.create({
+			data: { ...createPanel(), label: 'Garage', ownerId: user.id },
+		}),
+	])
+	await page.goto(`/users/${user.username}/panels/${main.id}`)
+
+	const addBreaker = async (slot: string, type: string) => {
+		await page.getByRole('button', { name: `Slot ${slot}: empty` }).click()
+		const dialog = page.getByRole('dialog', { name: /^Add Breaker/ })
+		await dialog.getByRole('combobox', { name: 'Breaker Type' }).click()
+		await page.getByRole('option', { name: type }).click()
+		return dialog
+	}
+
+	// Double pole in slot 1 also takes slot 3, the slot below it
+	let dialog = await addBreaker('1', 'Double pole')
+	await expect(dialog.getByRole('heading')).toHaveText(
+		'Add Breaker · Slots 1–3',
+	)
+	await dialog.getByRole('button', { name: /add breaker/i }).click()
+	await expect(dialog).toBeHidden()
+	await expect(page.getByRole('button', { name: 'Slot 3: empty' })).toHaveCount(
+		0,
+	)
+
+	// Tandem: add half A, then the empty B half beside it
+	dialog = await addBreaker('5', 'Tandem (side by side)')
+	await dialog.getByRole('button', { name: /add breaker/i }).click()
+	await expect(dialog).toBeHidden()
+	await page.getByRole('button', { name: 'Slot 5B: empty' }).click()
+	await page
+		.getByRole('dialog', { name: 'Add Breaker · Slot 5B' })
+		.getByRole('button', { name: /add breaker/i })
+		.click()
+	await expect(page.getByRole('dialog')).toBeHidden()
+
+	// Feeder in slot 2 feeds the garage panel
+	dialog = await addBreaker('2', 'Subpanel feeder')
+	await expect(
+		dialog.getByRole('combobox', { name: 'Feeds Panel' }),
+	).toHaveText('Garage')
+	await dialog.getByRole('button', { name: /add breaker/i }).click()
+	await expect(dialog).toBeHidden()
+
+	await expect
+		.poll(() =>
+			prisma.breaker.findMany({
+				where: { panelId: main.id },
+				orderBy: [{ position: 'asc' }, { subPosition: 'asc' }],
+				select: {
+					type: true,
+					position: true,
+					positionEnd: true,
+					subPosition: true,
+					subpanelId: true,
+				},
+			}),
+		)
+		.toEqual([
+			{
+				type: 'DOUBLE_POLE',
+				position: 1,
+				positionEnd: 3,
+				subPosition: '',
+				subpanelId: null,
+			},
+			{
+				type: 'SUBPANEL_FEEDER',
+				position: 2,
+				positionEnd: 4,
+				subPosition: '',
+				subpanelId: garage.id,
+			},
+			{
+				type: 'TANDEM_HORIZONTAL',
+				position: 5,
+				positionEnd: null,
+				subPosition: 'A',
+				subpanelId: null,
+			},
+			{
+				type: 'TANDEM_HORIZONTAL',
+				position: 5,
+				positionEnd: null,
+				subPosition: 'B',
+				subpanelId: null,
+			},
+		])
+
+	// The feeder links to the panel it feeds, which shows where it is fed from
+	await page.getByRole('link', { name: 'Feeds Garage →' }).click()
+	await expect(page.getByRole('heading', { name: 'Garage' })).toBeVisible()
+	await expect(page.getByText('Fed from Main')).toBeVisible()
 })
