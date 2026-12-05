@@ -34,8 +34,8 @@ for (const file of allFiles) {
 console.log()
 console.log('building...')
 
-esbuild
-	.build({
+Promise.all([
+	esbuild.build({
 		entryPoints: entries,
 		outdir: here('../server-build'),
 		target: [`node${pkg.engines.node}`],
@@ -43,8 +43,21 @@ esbuild
 		sourcemap: true,
 		format: 'esm',
 		logLevel: 'info',
-	})
-	.catch((error: unknown) => {
-		console.error(error)
-		process.exit(1)
-	})
+	}),
+	// One-off commands run in the production image, which has no app/ source,
+	// so they're bundled with the app code they use. Packages stay external.
+	esbuild.build({
+		entryPoints: [here('import-breakers-local.ts')],
+		outdir: here('../server-build'),
+		bundle: true,
+		packages: 'external',
+		target: [`node${pkg.engines.node}`],
+		platform: 'node',
+		sourcemap: true,
+		format: 'esm',
+		logLevel: 'info',
+	}),
+]).catch((error: unknown) => {
+	console.error(error)
+	process.exit(1)
+})

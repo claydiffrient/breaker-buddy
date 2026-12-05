@@ -154,3 +154,22 @@ Also copy `data/uploads/` if you use profile or note images.
 
 `docker compose exec breaker-buddy database-cli` opens a SQLite shell on the
 live database.
+
+## Importing from breakers.local
+
+`server-build/import-breakers-local.js` copies the panels, breakers and fixtures
+from a breakers.local database into Breaker Buddy, all owned by one existing
+user. Sign up first, take a backup (above), then put the source file in the data
+volume:
+
+```sh
+cp ~/breakers.local/data/database.db data/import-breakers-local.db
+docker compose exec breaker-buddy node server-build/import-breakers-local.js --user <username>
+```
+
+That is a dry run: it lists what it would create, and every default it would
+fill in for panel settings breakers.local didn't have (slot count, orientation,
+rows, layout, panel amperage, default breaker size). Fix those panels in the app
+afterwards. Add `--write` to apply it in one transaction. Running it again skips
+everything already imported. Delete `data/import-breakers-local.db` when you're
+done.
