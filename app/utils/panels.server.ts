@@ -25,6 +25,7 @@ import {
 	type FieldErrors,
 	type FormResult,
 } from './panel-validation.ts'
+import { generateShareToken } from './share.server.ts'
 
 export type ServiceFailure = {
 	ok: false
@@ -142,6 +143,41 @@ export async function deletePanel(
 	const error = checkPanelDelete({ breakerCount, fedByFeeder: !!fedBy })
 	if (error) return fail(error, 409)
 	await prisma.panel.deleteMany({ where: { id: panel.id, ownerId: userId } })
+	return ok(null)
+}
+
+export type ShareIntent = 'enable-share' | 'regenerate-share' | 'disable-share'
+
+export function isShareIntent(value: unknown): value is ShareIntent {
+	return (
+		value === 'enable-share' ||
+		value === 'regenerate-share' ||
+		value === 'disable-share'
+	)
+}
+
+/**
+ * Turns a panel's public share link on or off, or replaces it. A new token
+ * makes every earlier link and printed QR code stop working; turning sharing
+ * on when it's already on keeps the existing link.
+ */
+export async function updatePanelShare(
+	userId: string,
+	panelId: string,
+	intent: ShareIntent,
+): Promise<ServiceResult> {
+	const panel = await prisma.panel.findFirst({
+		where: { id: panelId, ownerId: userId },
+		select: { id: true, shareToken: true },
+	})
+	if (!panel) return fail('Panel not found', 404)
+	if (intent === 'enable-share' && panel.shareToken) return ok(null)
+	await prisma.panel.update({
+		where: { id: panel.id },
+		data: {
+			shareToken: intent === 'disable-share' ? null : generateShareToken(),
+		},
+	})
 	return ok(null)
 }
 

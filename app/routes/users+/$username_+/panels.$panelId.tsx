@@ -7,6 +7,7 @@ import {
 	type SlotSelection,
 } from '#app/components/panel-layout.tsx'
 import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
+import { SharePanelDialog } from '#app/components/share-panel-dialog.tsx'
 import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
@@ -22,8 +23,11 @@ import {
 	changeBreaker,
 	deletePanel,
 	failureData,
+	isShareIntent,
 	updatePanel,
+	updatePanelShare,
 } from '#app/utils/panels.server.ts'
+import { getShareUrl } from '#app/utils/share.server.ts'
 import { type Route } from './+types/panels.$panelId.ts'
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -59,7 +63,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		})
 	).map((p) => ({ id: p.id, label: p.label, fedById: p.fedBy?.id ?? null }))
 
-	return data({ panel, subpanelOptions, username: params.username })
+	const { shareToken, ...rest } = panel
+	return data({
+		panel: rest,
+		shareUrl: shareToken ? getShareUrl(request, shareToken) : null,
+		subpanelOptions,
+		username: params.username,
+	})
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -83,6 +93,12 @@ export async function action({ request, params }: Route.ActionArgs) {
 			? redirect(`/users/${params.username}/panels`)
 			: failureData(result)
 	}
+	if (isShareIntent(intent)) {
+		const result = await updatePanelShare(userId, params.panelId, intent)
+		return result.ok
+			? data({ status: 'success' } satisfies FormResult)
+			: failureData(result)
+	}
 
 	const result = await changeBreaker(userId, params.panelId, {
 		...Object.fromEntries(formData),
@@ -94,7 +110,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
-	const { panel, subpanelOptions, username } = loaderData
+	const { panel, shareUrl, subpanelOptions, username } = loaderData
 	const fetcher = useFetcher<FormResult>()
 	const [selection, setSelection] = useState<{
 		slot: SlotSelection
@@ -152,6 +168,16 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						) : null}
 					</div>
 					<div className="flex gap-2">
+						<SharePanelDialog
+							panel={{ id: panel.id, label: panel.label }}
+							shareUrl={shareUrl}
+							printHref={`${panelsPath}/${panel.id}/qr`}
+							trigger={
+								<Button variant="outline" size="sm">
+									<Icon name="link-2">{shareUrl ? 'Shared' : 'Share'}</Icon>
+								</Button>
+							}
+						/>
 						<PanelFormModal
 							panel={panel}
 							trigger={

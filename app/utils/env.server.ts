@@ -20,6 +20,10 @@ const schema = z.object({
 
 	ALLOW_INDEXING: z.enum(['true', 'false']).optional(),
 
+	// Origin used in panel share links and their QR codes, e.g. a Tailscale
+	// Funnel URL. Defaults to the origin the owner is browsing.
+	SHARE_BASE_URL: z.string().url().optional(),
+
 	// S3-compatible object storage for uploaded images. Leave these unset to
 	// store uploads on local disk under UPLOADS_DIR instead.
 	AWS_ACCESS_KEY_ID: z.string().optional(),
