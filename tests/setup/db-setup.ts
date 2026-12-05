@@ -1,6 +1,6 @@
 import path from 'node:path'
 import fsExtra from 'fs-extra'
-import { afterAll, beforeEach } from 'vitest'
+import { afterAll, beforeEach } from 'vite-plus/test'
 import { BASE_DATABASE_PATH } from './global-setup.ts'
 
 const databaseFile = `./tests/prisma/data.${process.env.VITEST_POOL_ID || 0}.db`

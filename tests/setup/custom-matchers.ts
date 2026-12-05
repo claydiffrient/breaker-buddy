@@ -1,5 +1,5 @@
 import * as setCookieParser from 'set-cookie-parser'
-import { expect } from 'vitest'
+import { expect } from 'vite-plus/test'
 import { sessionKey } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { authSessionStorage } from '#app/utils/session.server.ts'
@@ -158,14 +158,19 @@ expect.extend({
 })
 
 interface CustomMatchers<R = unknown> {
-	toHaveRedirect(redirectTo: string | null): R
+	toHaveRedirect(redirectTo?: string): R
 	toHaveSessionForUser(userId: string): Promise<R>
 	toSendToast(toast: ToastInput): Promise<R>
 }
 
 declare module 'vitest' {
-	// type parameters must match vitest's own declaration of Assertion
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	interface Assertion<R, T> extends CustomMatchers<R> {}
-	interface AsymmetricMatchersContaining extends CustomMatchers {}
+	// Augment `Matchers` rather than redeclaring `Assertion`: jest-dom and
+	// @vitest/browser both merge into `Assertion` with clashing type
+	// parameters, which TypeScript 7 reports at any other declaration of it.
+	// type parameters must match vitest's own declaration of Matchers
+	interface Matchers<
+		R extends void | Promise<void> = void | Promise<void>,
+		// oxlint-disable-next-line no-unused-vars
+		T = unknown,
+	> extends CustomMatchers<R> {}
 }
