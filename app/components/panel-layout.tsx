@@ -106,6 +106,22 @@ export function PanelLayout({
 	// to the first: below it in "Odd | Even", next to it in "Sequential"
 	const joinedEnd = (breaker: Breaker) =>
 		breaker.positionEnd === breaker.position + (sequential ? 1 : 2)
+	// A horizontal "Sequential" panel is one row of tall, upright breakers,
+	// each with its slot number above its label
+	const horizontal = panel.orientation === 'horizontal'
+	const upright = sequential && horizontal
+	const slotHeight = upright ? 'h-full' : ROW_HEIGHT
+	const lines = (top: React.ReactNode, rest: React.ReactNode) =>
+		upright ? (
+			<>
+				<span>{top}</span>
+				<span className="line-clamp-4 wrap-anywhere">{rest}</span>
+			</>
+		) : (
+			<span className="truncate">
+				{top} · {rest}
+			</span>
+		)
 
 	// Odd slots run down the left, even slots down the right
 	const leftPositions: number[] = []
@@ -122,6 +138,7 @@ export function PanelLayout({
 		const name = `Slot ${selection.position}${selection.subPosition}`
 		const classes = cn(
 			'relative flex min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden rounded border-2 px-1 text-xs font-bold',
+			upright && 'flex-col px-0.5 py-2 text-center',
 			slotClasses(selection.breaker),
 			className,
 		)
@@ -174,11 +191,15 @@ export function PanelLayout({
 		const protection = breakerProtection(breaker)
 		return (
 			<>
-				<span className="truncate">
-					{slotLabel} ·{' '}
-					{onSelect || !breaker.label ? `${breaker.amperage}A` : breaker.label}
-					{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
-				</span>
+				{lines(
+					slotLabel,
+					<>
+						{onSelect || !breaker.label
+							? `${breaker.amperage}A`
+							: breaker.label}
+						{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
+					</>,
+				)}
 				{protection ? (
 					<span
 						title={protection.long}
@@ -203,10 +224,8 @@ export function PanelLayout({
 			if (joinedEnd(spanning)) return null
 			return slotButton(
 				{ position: spanning.position, subPosition: '', breaker: spanning },
-				ROW_HEIGHT,
-				<span className="truncate">
-					{position} · pole 2 of {spanning.position}
-				</span>,
+				slotHeight,
+				lines(position, `pole 2 of ${spanning.position}`),
 			)
 		}
 
@@ -220,6 +239,8 @@ export function PanelLayout({
 					'',
 					breaker ? (
 						breakerContent(breaker, `${position}${half}`)
+					) : upright ? (
+						lines(`${position}${half}`, 'empty')
 					) : (
 						<span>{`${position}${half} empty`}</span>
 					),
@@ -229,7 +250,7 @@ export function PanelLayout({
 				<div
 					className={cn(
 						'flex min-w-0 flex-1 gap-0.5',
-						ROW_HEIGHT,
+						slotHeight,
 						vertical ? 'flex-col' : 'flex-row',
 					)}
 				>
@@ -243,7 +264,7 @@ export function PanelLayout({
 			return slotButton(
 				{ position, subPosition: '', breaker: whole },
 				// A joined breaker fills its two-slot wrapper
-				joined ? '' : ROW_HEIGHT,
+				joined ? '' : slotHeight,
 				breakerContent(
 					whole,
 					whole.positionEnd != null
@@ -255,8 +276,8 @@ export function PanelLayout({
 
 		return slotButton(
 			{ position, subPosition: '' },
-			ROW_HEIGHT,
-			<span>{position} · empty</span>,
+			slotHeight,
+			upright ? lines(position, 'empty') : <span>{position} · empty</span>,
 		)
 	}
 
@@ -284,7 +305,6 @@ export function PanelLayout({
 	)
 
 	// "Sequential": slots 1..N in one row or column, with the bus bar along it
-	const horizontal = panel.orientation === 'horizontal'
 	const renderLine = () => (
 		<div className={cn(horizontal && 'overflow-x-auto')}>
 			<div
@@ -292,12 +312,15 @@ export function PanelLayout({
 				// Narrow screens scroll the row rather than squeeze its slots
 				style={
 					horizontal
-						? { minWidth: `calc(${panel.breakerCount} * 5rem)` }
+						? { minWidth: `calc(${panel.breakerCount} * 4rem)` }
 						: undefined
 				}
 			>
 				<div
-					className="grid min-w-0 flex-1 auto-rows-[3rem] gap-2"
+					className={cn(
+						'grid min-w-0 flex-1 gap-2',
+						upright ? 'auto-rows-[9rem]' : 'auto-rows-[3rem]',
+					)}
 					style={
 						horizontal
 							? {
