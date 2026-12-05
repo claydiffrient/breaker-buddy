@@ -3,6 +3,7 @@ import { MobileTabBar } from '#app/components/mobile-tab-bar.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import {
 	BREAKER_TYPE_LABELS,
+	breakerProtection,
 	breakerSlotName,
 	isBreakerType,
 } from '#app/utils/breaker-rules.ts'
@@ -30,6 +31,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 					label: true,
 					type: true,
 					amperage: true,
+					gfci: true,
+					afci: true,
 					position: true,
 					positionEnd: true,
 					subPosition: true,
@@ -86,7 +89,7 @@ export default function BreakersRoute({ loaderData }: Route.ComponentProps) {
 														{isBreakerType(breaker.type)
 															? BREAKER_TYPE_LABELS[breaker.type]
 															: breaker.type}{' '}
-														· {breaker.amperage}A
+														· {breaker.amperage}A{withProtection(breaker)}
 														{breaker.subpanel
 															? ` · feeds ${breaker.subpanel.label}`
 															: ` · ${breaker._count.fixtures} fixture${breaker._count.fixtures === 1 ? '' : 's'}`}
@@ -116,4 +119,9 @@ export const meta: Route.MetaFunction = ({ params }) => {
 			content: `Manage electrical breakers for ${params.username}`,
 		},
 	]
+}
+
+function withProtection(breaker: { gfci: boolean; afci: boolean }) {
+	const protection = breakerProtection(breaker)
+	return protection ? ` · ${protection.long}` : ''
 }

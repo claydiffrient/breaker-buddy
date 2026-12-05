@@ -38,7 +38,7 @@ import {
 
 const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), and a subpanel feeder breaker can supply another panel.
 
-Slots are numbered "Odd | Even": odd slots run down the left, even slots down the right, so the slot directly below N is N + 2. A double-pole breaker or subpanel feeder at slot N also takes slot N + 2. A tandem breaker puts two half-breakers (A and B) in one slot.
+Slots are numbered "Odd | Even": odd slots run down the left, even slots down the right, so the slot directly below N is N + 2. A double-pole breaker or subpanel feeder at slot N also takes slot N + 2. A tandem breaker puts two half-breakers (A and B) in one slot. A breaker can have built-in GFCI (ground-fault) and/or AFCI (arc-fault) protection; both means a dual-function breaker.
 
 Start with list_panels or search, then get_panel for a panel's breakers and fixtures. Use the ids those return when changing things.`
 
@@ -102,6 +102,14 @@ const breakerFields = {
 		.string()
 		.describe('What the breaker is labelled, e.g. "Kitchen"; "" for none'),
 	isOccupied: z.boolean().describe('Whether the breaker is marked occupied'),
+	gfci: z
+		.boolean()
+		.describe('Whether the breaker has ground-fault (GFCI) protection'),
+	afci: z
+		.boolean()
+		.describe(
+			'Whether the breaker has arc-fault (AFCI) protection; with gfci, a dual-function breaker',
+		),
 	subpanelId: z
 		.string()
 		.describe(
@@ -353,6 +361,8 @@ export function createMcpServer(userId: string) {
 				subPosition: breakerFields.subPosition.optional(),
 				label: breakerFields.label.optional(),
 				isOccupied: breakerFields.isOccupied.optional(),
+				gfci: breakerFields.gfci.optional(),
+				afci: breakerFields.afci.optional(),
 				subpanelId: breakerFields.subpanelId.optional(),
 			},
 			annotations: WRITE,
@@ -389,6 +399,8 @@ export function createMcpServer(userId: string) {
 					subPosition: true,
 					label: true,
 					isOccupied: true,
+					gfci: true,
+					afci: true,
 					subpanelId: true,
 				},
 			})
@@ -533,6 +545,8 @@ const breakerSelect = {
 	amperage: true,
 	label: true,
 	isOccupied: true,
+	gfci: true,
+	afci: true,
 	subpanel: { select: { id: true, label: true } },
 	fixtures: { orderBy: { name: 'asc' }, select: { id: true, name: true } },
 } as const
@@ -578,6 +592,8 @@ function formatBreaker(breaker: {
 	amperage: number
 	label: string | null
 	isOccupied: boolean
+	gfci: boolean
+	afci: boolean
 	subpanel: { id: string; label: string } | null
 	fixtures: { id: string; name: string }[]
 }) {
@@ -591,6 +607,8 @@ function formatBreaker(breaker: {
 		amperage: breaker.amperage,
 		label: breaker.label ?? '',
 		isOccupied: breaker.isOccupied,
+		gfci: breaker.gfci,
+		afci: breaker.afci,
 		feeds: breaker.subpanel
 			? { panelId: breaker.subpanel.id, panelName: breaker.subpanel.label }
 			: null,

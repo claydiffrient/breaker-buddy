@@ -51,6 +51,66 @@ test('Users can create a panel', async ({ page, login }) => {
 	})
 })
 
+test('Users can mark a breaker as GFCI, AFCI or dual function', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			defaultBreakerSize: 20,
+			ownerId: user.id,
+		},
+	})
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	await page.getByRole('button', { name: 'Slot 1: empty' }).click()
+	const addDialog = page.getByRole('dialog', { name: 'Add Breaker · Slot 1' })
+	await addDialog
+		.getByRole('textbox', { name: /breaker label/i })
+		.fill('Bathroom')
+	await addDialog.getByRole('checkbox', { name: 'GFCI' }).check()
+	await addDialog.getByRole('button', { name: /add breaker/i }).click()
+	await expect(addDialog).toBeHidden()
+
+	const slot = page.getByRole('button', { name: /^Slot 1: / })
+	await expect(slot).toHaveAccessibleName(
+		'Slot 1: 20A, Bathroom, GFCI, not occupied',
+	)
+	await expect(slot).toContainText('GFCI')
+	await expect
+		.poll(() =>
+			prisma.breaker.findFirst({
+				where: { panelId: panel.id, position: 1 },
+				select: { gfci: true, afci: true },
+			}),
+		)
+		.toEqual({ gfci: true, afci: false })
+
+	// Adding AFCI makes it a dual-function breaker
+	await slot.click()
+	const editDialog = page.getByRole('dialog', { name: /edit breaker/i })
+	await expect(editDialog.getByRole('checkbox', { name: 'GFCI' })).toBeChecked()
+	await editDialog.getByRole('checkbox', { name: 'AFCI' }).check()
+	await editDialog.getByRole('button', { name: /update breaker/i }).click()
+	await expect(editDialog).toBeHidden()
+
+	await expect(slot).toContainText('DF')
+	await expect(
+		page.getByText(/20A · Dual function \(GFCI \+ AFCI\)/),
+	).toBeVisible()
+	await expect
+		.poll(() =>
+			prisma.breaker.findFirst({
+				where: { panelId: panel.id, position: 1 },
+				select: { gfci: true, afci: true },
+			}),
+		)
+		.toEqual({ gfci: true, afci: true })
+})
+
 test('Invalid panel submissions are rejected', async ({ page, login }) => {
 	const user = await login()
 

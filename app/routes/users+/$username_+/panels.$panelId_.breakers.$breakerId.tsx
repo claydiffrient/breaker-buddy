@@ -9,6 +9,7 @@ import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import {
 	BREAKER_TYPE_LABELS,
+	breakerProtection,
 	breakerSlotName,
 	isBreakerType,
 } from '#app/utils/breaker-rules.ts'
@@ -116,6 +117,7 @@ export default function BreakerRoute({ loaderData }: Route.ComponentProps) {
 	const { breaker, breakerOptions, username } = loaderData
 	const panelPath = `/users/${username}/panels/${breaker.panel.id}`
 	const isFeeder = breaker.type === 'SUBPANEL_FEEDER'
+	const protection = breakerProtection(breaker)
 
 	return (
 		<div className="container pt-8 pb-12 sm:pt-12">
@@ -139,6 +141,9 @@ export default function BreakerRoute({ loaderData }: Route.ComponentProps) {
 						: breaker.type}{' '}
 					in {breaker.panel.label}
 				</p>
+				{protection ? (
+					<p className="text-muted-foreground">Protection: {protection.long}</p>
+				) : null}
 			</div>
 
 			{isFeeder ? (

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Breaker" ADD COLUMN "afci" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Breaker" ADD COLUMN "gfci" BOOLEAN NOT NULL DEFAULT false;

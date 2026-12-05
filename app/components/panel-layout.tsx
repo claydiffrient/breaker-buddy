@@ -1,4 +1,4 @@
-import { isTandem } from '#app/utils/breaker-rules.ts'
+import { breakerProtection, isTandem } from '#app/utils/breaker-rules.ts'
 import { cn } from '#app/utils/misc.tsx'
 
 export interface Breaker {
@@ -8,6 +8,8 @@ export interface Breaker {
 	amperage: number
 	label: string | null
 	isOccupied: boolean
+	gfci: boolean
+	afci: boolean
 	type: string
 	subPosition: string
 	subpanel: { id: string; label: string } | null
@@ -46,6 +48,7 @@ function describe(breaker: Breaker | undefined) {
 	return [
 		`${breaker.amperage}A`,
 		breaker.label,
+		breakerProtection(breaker)?.long,
 		breaker.subpanel ? `feeds ${breaker.subpanel.label}` : null,
 		breaker.isOccupied ? 'occupied' : 'not occupied',
 	]
@@ -157,13 +160,26 @@ export function PanelLayout({
 		)
 	}
 
-	const breakerContent = (breaker: Breaker, slotLabel: string) => (
-		<span className="truncate">
-			{slotLabel} ·{' '}
-			{onSelect || !breaker.label ? `${breaker.amperage}A` : breaker.label}
-			{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
-		</span>
-	)
+	const breakerContent = (breaker: Breaker, slotLabel: string) => {
+		const protection = breakerProtection(breaker)
+		return (
+			<>
+				<span className="truncate">
+					{slotLabel} ·{' '}
+					{onSelect || !breaker.label ? `${breaker.amperage}A` : breaker.label}
+					{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
+				</span>
+				{protection ? (
+					<span
+						title={protection.long}
+						className="shrink-0 rounded-sm bg-white/90 px-1 text-[0.625rem] leading-4 text-slate-900"
+					>
+						{protection.short}
+					</span>
+				) : null}
+			</>
+		)
+	}
 
 	const renderSlot = (position: number) => {
 		const starting = byStart.get(position) ?? []

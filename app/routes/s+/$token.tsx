@@ -4,7 +4,11 @@ import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
 import { PanelLayout } from '#app/components/panel-layout.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { Input } from '#app/components/ui/input.tsx'
-import { BREAKER_TYPE_LABELS, isBreakerType } from '#app/utils/breaker-rules.ts'
+import {
+	BREAKER_TYPE_LABELS,
+	breakerProtection,
+	isBreakerType,
+} from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { pipeHeaders } from '#app/utils/headers.server.ts'
 import { isShareToken, sharePath } from '#app/utils/share.ts'
@@ -43,6 +47,8 @@ export async function loader({ params }: Route.LoaderArgs) {
 							amperage: true,
 							label: true,
 							isOccupied: true,
+							gfci: true,
+							afci: true,
 							type: true,
 							fixtures: {
 								orderBy: { name: 'asc' },
@@ -130,6 +136,7 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 					slotName(breaker),
 					String(breaker.position),
 					`${breaker.amperage}a`,
+					breakerProtection(breaker)?.long,
 					breaker.subpanel?.label,
 					...breaker.fixtures.map((f) => f.name),
 				].some((text) => text?.toLowerCase().includes(needle)),
@@ -224,6 +231,7 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 									{isBreakerType(breaker.type)
 										? BREAKER_TYPE_LABELS[breaker.type]
 										: breaker.type}
+									{withProtection(breaker)}
 									{breaker.isOccupied ? '' : ' · Not in use'}
 								</p>
 								{breaker.subpanel ? (
@@ -283,4 +291,9 @@ export function ErrorBoundary() {
 			}}
 		/>
 	)
+}
+
+function withProtection(breaker: { gfci: boolean; afci: boolean }) {
+	const protection = breakerProtection(breaker)
+	return protection ? ` · ${protection.long}` : ''
 }

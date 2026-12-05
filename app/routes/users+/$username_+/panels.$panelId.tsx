@@ -13,6 +13,7 @@ import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import {
 	BREAKER_TYPE_LABELS,
+	breakerProtection,
 	isBreakerType,
 	occupiedSlots,
 } from '#app/utils/breaker-rules.ts'
@@ -103,6 +104,8 @@ export async function action({ request, params }: Route.ActionArgs) {
 	const result = await changeBreaker(userId, params.panelId, {
 		...Object.fromEntries(formData),
 		isOccupied: formData.get('isOccupied') === 'on',
+		gfci: formData.get('gfci') === 'on',
+		afci: formData.get('afci') === 'on',
 	})
 	return result.ok
 		? data({ status: 'success' } satisfies FormResult)
@@ -279,7 +282,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 											{isBreakerType(breaker.type)
 												? BREAKER_TYPE_LABELS[breaker.type]
 												: breaker.type}{' '}
-											· {breaker.amperage}A ·{' '}
+											· {breaker.amperage}A{withProtection(breaker)} ·{' '}
 											{breaker.isOccupied ? 'Occupied' : 'Not occupied'}
 											{breaker.type === 'SUBPANEL_FEEDER'
 												? ''
@@ -375,4 +378,9 @@ export const meta: Route.MetaFunction = ({ loaderData, params }) => {
 				: 'Panel details',
 		},
 	]
+}
+
+function withProtection(breaker: { gfci: boolean; afci: boolean }) {
+	const protection = breakerProtection(breaker)
+	return protection ? ` · ${protection.long}` : ''
 }

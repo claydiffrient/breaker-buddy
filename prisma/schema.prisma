@@ -229,6 +229,9 @@ model Breaker {
   amperage   Int // Breaker amperage rating
   label      String? // Optional label for the breaker
   isOccupied Boolean @default(false) // Whether this slot is occupied
+  // Built-in protection. Both set means a dual-function (GFCI + AFCI) breaker.
+  gfci       Boolean @default(false)
+  afci       Boolean @default(false)
 
   // SINGLE_POLE | DOUBLE_POLE | TANDEM_HORIZONTAL | TANDEM_VERTICAL | SUBPANEL_FEEDER
   type        String @default("SINGLE_POLE")
