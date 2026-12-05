@@ -6,16 +6,20 @@ works on any Linux machine with Docker.
 
 ## Why Docker Compose
 
-- The `node:24-bookworm-slim` base image is multi-arch, so the same
-  `other/Dockerfile` builds natively for arm64 (Pi 4/5 on a 64-bit OS) and
-  amd64. Native modules (better-sqlite3, sharp) install for the right CPU.
+- The `node:24-alpine` base image is multi-arch, so the same `other/Dockerfile`
+  builds natively for arm64 (Pi 4/5 on a 64-bit OS) and amd64. Native modules
+  (better-sqlite3, sharp) install their prebuilt musl binaries for the right
+  CPU. The finished image is about 450 MB.
 - `restart: unless-stopped` brings it back after a reboot or crash, with no
   systemd unit to maintain.
 - Everything stateful lives in `./data` next to `docker-compose.yml`:
   `sqlite.db`, `cache.db`, `uploads/` (profile and note images) and `images/`
   (resized image cache). Back up that folder and you have everything.
-- On start the container runs `prisma migrate deploy`, so upgrading is just
-  pulling a new image and restarting.
+- On start the container applies any new database migrations, so upgrading is
+  just pulling a new image and restarting. `other/migrate.ts` does this with
+  Node's built-in SQLite instead of the Prisma CLI (which would add ~190 MB),
+  and records migrations in `_prisma_migrations` the same way, so
+  `prisma migrate` commands keep working against a copy of the database.
 
 A bare systemd service would also work, but it means installing the right Node
 version on the Pi and rebuilding native modules yourself.

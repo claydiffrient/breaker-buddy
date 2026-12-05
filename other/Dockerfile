@@ -4,16 +4,15 @@
 # The base image is multi-arch, so this builds natively on arm64 and amd64.
 # See docs/self-hosting.md.
 
-# base node image (keep in step with .nvmrc)
-FROM node:24-bookworm-slim AS base
+# base node image (keep in step with .nvmrc). Alpine keeps the image small;
+# better-sqlite3 and sharp ship prebuilt musl binaries for arm64 and amd64.
+FROM node:24-alpine AS base
 
 # set for base and all layer that inherit from it
 ENV NODE_ENV=production
 
-# openssl for Prisma, sqlite3 for the database-cli shortcut
-RUN apt-get update && \
-  apt-get install -y --no-install-recommends openssl sqlite3 ca-certificates && \
-  rm -rf /var/lib/apt/lists/*
+# sqlite for the database-cli shortcut and backups
+RUN apk add --no-cache sqlite
 
 # Install all node_modules, including dev dependencies
 FROM base AS deps
@@ -30,7 +29,17 @@ WORKDIR /myapp
 
 COPY --from=deps /myapp/node_modules /myapp/node_modules
 ADD package.json package-lock.json .npmrc ./
-RUN npm prune --omit=dev
+# Then drop what the server never loads:
+# - Sentry's CLI and bundler plugins only upload source maps at build time
+# - glibc builds of sharp's native packages (this image uses musl)
+# - Prisma query compilers for databases other than SQLite
+RUN npm prune --omit=dev && \
+  rm -rf node_modules/sentry node_modules/@sentry/bundler-plugins \
+  node_modules/@img/sharp-linux-* node_modules/@img/sharp-libvips-linux-* && \
+  find node_modules/@prisma/client/runtime -name 'query_compiler_*' \
+  \( -name '*.postgresql.*' -o -name '*.cockroachdb.*' -o -name '*.sqlserver.*' -o -name '*.mysql.*' \) \
+  -delete && \
+  npm cache clean --force
 
 # Build the app
 FROM base AS build
@@ -73,8 +82,6 @@ ENV CACHE_DATABASE_PATH="$DATA_DIR/cache.db"
 ENV UPLOADS_DIR="$DATA_DIR/uploads"
 ENV PORT="3000"
 ENV NODE_ENV="production"
-# For WAL support: https://github.com/prisma/prisma-engines/issues/4675#issuecomment-1914383246
-ENV PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK="1"
 
 # add shortcut for connecting to database CLI
 RUN printf '#!/bin/sh\nset -x\nsqlite3 "$DATABASE_PATH"\n' > /usr/local/bin/database-cli && chmod +x /usr/local/bin/database-cli
@@ -91,11 +98,13 @@ COPY --from=production-deps /myapp/node_modules /myapp/node_modules
 
 COPY --from=build /myapp/server-build /myapp/server-build
 COPY --from=build /myapp/build /myapp/build
+# the image resource route serves files from public/ (e.g. the default avatar)
+COPY --from=build /myapp/public /myapp/public
 COPY --from=build /myapp/package.json /myapp/package.json
-COPY --from=build /myapp/prisma.config.ts /myapp/prisma.config.ts
-COPY --from=build /myapp/prisma /myapp/prisma
+COPY --from=build /myapp/prisma/migrations /myapp/prisma/migrations
 COPY --from=build /myapp/app/components/ui/icons /myapp/app/components/ui/icons
 COPY --from=build /myapp/index.js /myapp/index.js
+COPY other/migrate.ts /myapp/other/migrate.ts
 COPY other/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p ${DATA_DIR}
