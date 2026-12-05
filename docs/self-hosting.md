@@ -7,9 +7,9 @@ works on any Linux machine with Docker.
 ## Why Docker Compose
 
 - The Node base images are multi-arch, so the same `other/Dockerfile` builds
-  natively for arm64 (Pi 4/5 on a 64-bit OS) and amd64. The app builds on
-  Debian and runs on Alpine; native modules (better-sqlite3, sharp) install
-  for the runtime's CPU and C library.
+  natively for arm64 (Pi 4/5 on a 64-bit OS) and amd64. The app builds on Debian
+  and runs on Alpine; native modules (better-sqlite3, sharp) install for the
+  runtime's CPU and C library.
 - `restart: unless-stopped` brings it back after a reboot or crash, with no
   systemd unit to maintain.
 - Everything stateful lives in `./data` next to `docker-compose.yml`:

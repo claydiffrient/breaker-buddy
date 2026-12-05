@@ -90,7 +90,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	if (!databasePath) throw new Error('DATABASE_PATH is not set')
 	const applied = migrate(
 		databasePath,
-		path.join(path.dirname(fileURLToPath(import.meta.url)), '../prisma/migrations'),
+		path.join(
+			path.dirname(fileURLToPath(import.meta.url)),
+			'../prisma/migrations',
+		),
 	)
 	console.log(
 		applied.length
