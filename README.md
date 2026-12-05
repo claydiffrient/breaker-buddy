@@ -1,3 +1,16 @@
+# Breaker Buddy
+
+Track the breakers in your electrical panels.
+
+- **Self-hosting** (Raspberry Pi, Docker, Tailscale): see
+  [docs/self-hosting.md](docs/self-hosting.md).
+- **Development**:
+  `cp .env.example .env && npm install && npx prisma migrate deploy && npx prisma generate --sql && npm run dev`.
+
+Built on the Epic Stack template; its original README follows.
+
+---
+
 <div align="center">
   <h1 align="center"><a href="https://www.epicweb.dev/epic-stack">The Epic Stack 🚀</a></h1>
   <strong align="center">

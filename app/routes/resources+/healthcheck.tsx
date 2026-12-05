@@ -1,4 +1,4 @@
-// learn more: https://fly.io/docs/reference/configuration/#services-http_checks
+// Used by the Docker healthcheck (see other/docker-compose.yml)
 import { prisma } from '#app/utils/db.server.ts'
 import { type Route } from './+types/healthcheck.ts'
 

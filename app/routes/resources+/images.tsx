@@ -2,7 +2,11 @@ import { promises as fs, constants } from 'node:fs'
 import { invariantResponse } from '@epic-web/invariant'
 import { getImgResponse } from 'openimg/node'
 import { getDomainUrl } from '#app/utils/misc.tsx'
-import { getSignedGetRequestInfo } from '#app/utils/storage.server.ts'
+import {
+	getLocalStoragePath,
+	getSignedGetRequestInfo,
+	isLocalStorage,
+} from '#app/utils/storage.server.ts'
 import { type Route } from './+types/images'
 
 let cacheDir: string | null = null
@@ -43,6 +47,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 		cacheFolder: await getCacheDir(),
 		getImgSource: () => {
 			if (objectKey) {
+				if (isLocalStorage) {
+					const filePath = getLocalStoragePath(objectKey)
+					invariantResponse(filePath, 'Invalid objectKey', { status: 400 })
+					return { type: 'fs', path: filePath }
+				}
 				const { url: signedUrl, headers: signedHeaders } =
 					getSignedGetRequestInfo(objectKey)
 				return {

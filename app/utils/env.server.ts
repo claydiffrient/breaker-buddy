@@ -20,12 +20,14 @@ const schema = z.object({
 
 	ALLOW_INDEXING: z.enum(['true', 'false']).optional(),
 
-	// Tigris Object Storage Configuration
-	AWS_ACCESS_KEY_ID: z.string(),
-	AWS_SECRET_ACCESS_KEY: z.string(),
-	AWS_REGION: z.string(),
-	AWS_ENDPOINT_URL_S3: z.string().url(),
-	BUCKET_NAME: z.string(),
+	// S3-compatible object storage for uploaded images. Leave these unset to
+	// store uploads on local disk under UPLOADS_DIR instead.
+	AWS_ACCESS_KEY_ID: z.string().optional(),
+	AWS_SECRET_ACCESS_KEY: z.string().optional(),
+	AWS_REGION: z.string().optional(),
+	AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+	BUCKET_NAME: z.string().optional(),
+	UPLOADS_DIR: z.string().optional(),
 })
 
 declare global {
