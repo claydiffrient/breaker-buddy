@@ -224,3 +224,22 @@ export function breakerSlotName(breaker: {
 		? `Slots ${breaker.position}–${breaker.positionEnd}`
 		: `Slot ${breaker.position}${breaker.subPosition}`
 }
+
+export interface BreakerProtection {
+	gfci: boolean
+	afci: boolean
+}
+
+/**
+ * A breaker's built-in protection, or null for a standard breaker. `short` is
+ * for the panel grid, where slots are narrow; `long` is for lists and screen
+ * readers.
+ */
+export function breakerProtection({ gfci, afci }: BreakerProtection) {
+	if (gfci && afci) {
+		return { short: 'DF', long: 'Dual function (GFCI + AFCI)' }
+	}
+	if (gfci) return { short: 'GFCI', long: 'GFCI' }
+	if (afci) return { short: 'AFCI', long: 'AFCI' }
+	return null
+}

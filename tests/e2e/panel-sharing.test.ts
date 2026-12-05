@@ -1,4 +1,5 @@
 import { prisma } from '#app/utils/db.server.ts'
+import { generateShareToken } from '#app/utils/share.server.ts'
 import {
 	createPanel,
 	createUser,
@@ -252,4 +253,32 @@ test('Owners can open a printable QR label', async ({ page, login }) => {
 	).toBeVisible()
 	await expect(page.getByText(/\/s\/laundrylaundrylaundry0$/)).toBeVisible()
 	await expect(page.getByRole('button', { name: 'Print' })).toBeVisible()
+})
+
+test('Shared panels show which breakers are GFCI', async ({ page, login }) => {
+	const user = await login()
+	const shareToken = generateShareToken()
+	await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			shareToken,
+			breakers: {
+				create: [
+					{ position: 1, amperage: 20, label: 'Bathroom', gfci: true },
+					{ position: 2, amperage: 15, label: 'Bedroom' },
+				],
+			},
+		},
+	})
+
+	await page.goto(`/s/${shareToken}`)
+	const breakers = page.getByRole('region', { name: 'Breakers' })
+	await expect(breakers.getByText('20A · Single pole · GFCI')).toBeVisible()
+
+	// Visitors can search for GFCI breakers
+	await page.getByRole('searchbox', { name: /find a breaker/i }).fill('gfci')
+	await expect(breakers.getByText('Bathroom', { exact: true })).toBeVisible()
+	await expect(breakers.getByText('Bedroom', { exact: true })).toHaveCount(0)
 })

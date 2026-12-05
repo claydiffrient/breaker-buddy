@@ -277,6 +277,8 @@ export async function changeBreaker(
 		label: breaker.label,
 		amperage: breaker.amperage,
 		isOccupied: breaker.isOccupied,
+		gfci: breaker.gfci,
+		afci: breaker.afci,
 		type: breaker.type,
 		poles: twoPole ? 2 : 1,
 		positionEnd: placement.positionEnd,

@@ -197,17 +197,31 @@ export function BreakerModal({
 						errors={result?.fieldErrors.amperage}
 					/>
 
-					<div className="flex items-center space-x-2 pb-4">
-						<input
-							type="checkbox"
-							id="isOccupied"
+					<fieldset className="pb-2">
+						<legend className="text-sm font-medium">Protection</legend>
+						<p className="text-muted-foreground text-xs">
+							Check both for a dual-function breaker.
+						</p>
+						<div className="flex gap-6 pt-2">
+							<Checkbox
+								name="gfci"
+								label="GFCI"
+								defaultChecked={breaker?.gfci ?? false}
+							/>
+							<Checkbox
+								name="afci"
+								label="AFCI"
+								defaultChecked={breaker?.afci ?? false}
+							/>
+						</div>
+					</fieldset>
+
+					<div className="pb-4">
+						<Checkbox
 							name="isOccupied"
+							label="Mark as occupied"
 							defaultChecked={breaker?.isOccupied ?? false}
-							className="rounded border-gray-300"
 						/>
-						<label htmlFor="isOccupied" className="text-sm font-medium">
-							Mark as occupied
-						</label>
 					</div>
 
 					{breakerHref && breaker?.type !== 'SUBPANEL_FEEDER' ? (
@@ -265,5 +279,30 @@ export function BreakerModal({
 				</fetcher.Form>
 			</DialogContent>
 		</Dialog>
+	)
+}
+
+function Checkbox({
+	name,
+	label,
+	defaultChecked,
+}: {
+	name: string
+	label: string
+	defaultChecked: boolean
+}) {
+	return (
+		<div className="flex items-center space-x-2">
+			<input
+				type="checkbox"
+				id={name}
+				name={name}
+				defaultChecked={defaultChecked}
+				className="rounded border-gray-300"
+			/>
+			<label htmlFor={name} className="text-sm font-medium">
+				{label}
+			</label>
+		</div>
 	)
 }

@@ -61,6 +61,8 @@ const breakerFields = {
 		.transform((value) => value || null),
 	amperage: oneOf(BREAKER_AMPERAGES, 'Choose an amperage'),
 	isOccupied: z.boolean().default(false),
+	gfci: z.boolean().default(false),
+	afci: z.boolean().default(false),
 	type: z
 		.enum(BREAKER_TYPES, { error: 'Choose a breaker type' })
 		.default('SINGLE_POLE'),

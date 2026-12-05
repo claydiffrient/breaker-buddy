@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test'
 import {
+	breakerProtection,
 	checkFeeder,
 	checkFixtureBreaker,
 	checkPanelDelete,
@@ -215,5 +216,17 @@ describe('checkPanelDelete', () => {
 			'Disconnect the feeder breaker that supplies this panel first',
 		)
 		expect(checkPanelDelete({ breakerCount: 0, fedByFeeder: false })).toBeNull()
+	})
+})
+
+describe('breakerProtection', () => {
+	test('names GFCI, AFCI and dual-function breakers', () => {
+		expect(breakerProtection({ gfci: false, afci: false })).toBeNull()
+		expect(breakerProtection({ gfci: true, afci: false })?.short).toBe('GFCI')
+		expect(breakerProtection({ gfci: false, afci: true })?.short).toBe('AFCI')
+		expect(breakerProtection({ gfci: true, afci: true })).toEqual({
+			short: 'DF',
+			long: 'Dual function (GFCI + AFCI)',
+		})
 	})
 })

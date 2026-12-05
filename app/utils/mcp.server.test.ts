@@ -217,6 +217,44 @@ describe('tools', () => {
 		expect(await prisma.panel.count({ where: { id: panelId } })).toBe(0)
 	})
 
+	test('marks breakers as GFCI, AFCI or dual function', async () => {
+		const { panelId } = await callJson(client, 'create_panel', {
+			name: 'Main panel',
+			breakerCount: 12,
+		})
+		const { breakerId } = await callJson(client, 'create_breaker', {
+			panelId,
+			position: 1,
+			amperage: 20,
+			label: 'Bathroom',
+			gfci: true,
+		})
+		await callJson(client, 'create_breaker', {
+			panelId,
+			position: 2,
+			amperage: 15,
+		})
+
+		let { panel } = await callJson(client, 'get_panel', { panelId })
+		expect(panel.breakers).toMatchObject([
+			{ id: breakerId, gfci: true, afci: false },
+			{ gfci: false, afci: false },
+		])
+
+		// Adding AFCI keeps GFCI: a dual-function breaker
+		await callJson(client, 'update_breaker', { breakerId, afci: true })
+		;({ panel } = await callJson(client, 'get_panel', { panelId }))
+		expect(panel.breakers[0]).toMatchObject({ gfci: true, afci: true })
+
+		await callJson(client, 'update_breaker', { breakerId, gfci: false })
+		expect(
+			await prisma.breaker.findUniqueOrThrow({
+				where: { id: breakerId },
+				select: { gfci: true, afci: true, label: true },
+			}),
+		).toEqual({ gfci: false, afci: true, label: 'Bathroom' })
+	})
+
 	test('applies the same validation as the web forms', async () => {
 		const badPanel = await call(client, 'create_panel', {
 			name: 'Odd panel',
