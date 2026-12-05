@@ -20,6 +20,10 @@ interface Panel {
 	label: string
 	breakerCount: number
 	defaultBreakerSize: number
+	/** Slot numbering: "Odd | Even" (two columns) or "Sequential" (one line) */
+	layout: string
+	/** How a "Sequential" panel's line is drawn: a row or a column */
+	orientation: string
 	breakers: Breaker[]
 }
 
@@ -96,6 +100,12 @@ export function PanelLayout({
 			secondPoleOf.set(breaker.positionEnd, breaker)
 		}
 	}
+
+	const sequential = panel.layout === 'Sequential'
+	// The slot a 2-pole breaker's second pole normally takes is drawn joined
+	// to the first: below it in "Odd | Even", next to it in "Sequential"
+	const joinedEnd = (breaker: Breaker) =>
+		breaker.positionEnd === breaker.position + (sequential ? 1 : 2)
 
 	// Odd slots run down the left, even slots down the right
 	const leftPositions: number[] = []
@@ -189,8 +199,8 @@ export function PanelLayout({
 		// Second pole of a breaker that starts in another slot
 		const spanning = secondPoleOf.get(position)
 		if (spanning && !whole && tandems.length === 0) {
-			// A 2-pole breaker directly above spans this row, drawn there
-			if (spanning.positionEnd === spanning.position + 2) return null
+			// Drawn as one element with the slot where the breaker starts
+			if (joinedEnd(spanning)) return null
 			return slotButton(
 				{ position: spanning.position, subPosition: '', breaker: spanning },
 				ROW_HEIGHT,
@@ -229,15 +239,16 @@ export function PanelLayout({
 		}
 
 		if (whole) {
-			const tall = whole.positionEnd === whole.position + 2
-			const across = whole.positionEnd != null && !tall
+			const joined = joinedEnd(whole)
 			return slotButton(
 				{ position, subPosition: '', breaker: whole },
-				// A tall breaker fills its two-row wrapper
-				tall ? '' : ROW_HEIGHT,
+				// A joined breaker fills its two-slot wrapper
+				joined ? '' : ROW_HEIGHT,
 				breakerContent(
 					whole,
-					tall || across ? `${position}–${whole.positionEnd}` : `${position}`,
+					whole.positionEnd != null
+						? `${position}–${whole.positionEnd}`
+						: `${position}`,
 				),
 			)
 		}
@@ -254,9 +265,7 @@ export function PanelLayout({
 			{positions.map((position) => {
 				const slot = renderSlot(position)
 				if (!slot) return null
-				const tall = (byStart.get(position) ?? []).some(
-					(b) => b.positionEnd === b.position + 2,
-				)
+				const tall = (byStart.get(position) ?? []).some(joinedEnd)
 				return (
 					<div
 						key={position}
@@ -271,6 +280,52 @@ export function PanelLayout({
 					</div>
 				)
 			})}
+		</div>
+	)
+
+	// "Sequential": slots 1..N in one row or column, with the bus bar along it
+	const horizontal = panel.orientation === 'horizontal'
+	const renderLine = () => (
+		<div className={cn(horizontal && 'overflow-x-auto')}>
+			<div
+				className={cn(
+					'flex gap-2',
+					horizontal ? 'w-max min-w-full flex-col' : 'flex-row',
+				)}
+			>
+				<div
+					className={cn(
+						'grid min-w-0 flex-1 gap-2',
+						horizontal ? 'auto-cols-[minmax(4.5rem,1fr)] grid-flow-col' : '',
+						'auto-rows-[3rem]',
+					)}
+				>
+					{Array.from({ length: panel.breakerCount }, (_, i) => i + 1).map(
+						(position) => {
+							const slot = renderSlot(position)
+							if (!slot) return null
+							const joined = (byStart.get(position) ?? []).some(joinedEnd)
+							return (
+								<div
+									key={position}
+									className={cn(
+										'flex min-w-0 items-stretch',
+										joined && (horizontal ? 'col-span-2' : 'row-span-2'),
+									)}
+								>
+									{slot}
+								</div>
+							)
+						},
+					)}
+				</div>
+				<div
+					className={cn(
+						'shrink-0 rounded-sm bg-blue-600',
+						horizontal ? 'h-3' : 'order-first w-3',
+					)}
+				/>
+			</div>
 		</div>
 	)
 
@@ -290,10 +345,14 @@ export function PanelLayout({
 
 			{/* Dark background like a real panel; blue strips are the bus bars */}
 			<div className="rounded-lg border-2 border-slate-700 bg-slate-800 p-3 sm:p-6">
-				<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 sm:gap-4">
-					{renderColumn(leftPositions, 'left')}
-					{renderColumn(rightPositions, 'right')}
-				</div>
+				{sequential ? (
+					renderLine()
+				) : (
+					<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 sm:gap-4">
+						{renderColumn(leftPositions, 'left')}
+						{renderColumn(rightPositions, 'right')}
+					</div>
+				)}
 			</div>
 		</div>
 	)

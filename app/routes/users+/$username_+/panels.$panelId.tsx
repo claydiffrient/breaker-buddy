@@ -323,6 +323,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 					result={result?.status === 'error' ? result : undefined}
 					selection={selection.slot}
 					defaultBreakerSize={panel.defaultBreakerSize}
+					panelLayout={panel.layout}
 					subpanelOptions={subpanelOptions}
 					breakerHref={
 						selection.slot.breaker

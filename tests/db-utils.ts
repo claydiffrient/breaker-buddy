@@ -107,7 +107,7 @@ export function createPanel() {
 		breakerCount: faker.helpers.arrayElement([
 			2, 4, 6, 8, 10, 12, 16, 20, 24, 30, 40, 42,
 		]),
-		layout: 'Odd | Even', // Only option for now
+		layout: 'Odd | Even',
 		panelAmperage: faker.helpers.arrayElement([100, 125, 150, 200, 225, 400]),
 		defaultBreakerSize: faker.helpers.arrayElement([
 			15, 20, 25, 30, 40, 50, 60,

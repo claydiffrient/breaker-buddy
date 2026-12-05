@@ -38,7 +38,12 @@ import {
 
 const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), and a subpanel feeder breaker can supply another panel.
 
-Slots are numbered "Odd | Even": odd slots run down the left, even slots down the right, so the slot directly below N is N + 2. A double-pole breaker or subpanel feeder at slot N also takes slot N + 2. A tandem breaker puts two half-breakers (A and B) in one slot. A breaker can have built-in GFCI (ground-fault) and/or AFCI (arc-fault) protection; both means a dual-function breaker.
+A panel's layout says how its slots are numbered:
+- "Odd | Even": odd slots run down the left, even slots down the right, so the slot directly below N is N + 2. A double-pole breaker or subpanel feeder at slot N also takes slot N + 2.
+- "Sequential": slots run 1 to N in one line, as in small load centers. A double-pole breaker or subpanel feeder at slot N also takes the next slot, N + 1.
+In either layout a double-pole breaker can't start in a slot whose second slot would be past the end of the panel. A panel's layout can't change while it has double-pole breakers or subpanel feeders.
+
+A tandem breaker puts two half-breakers (A and B) in one slot. A breaker can have built-in GFCI (ground-fault) and/or AFCI (arc-fault) protection; both means a dual-function breaker.
 
 Start with list_panels or search, then get_panel for a panel's breakers and fixtures. Use the ids those return when changing things.`
 
@@ -82,7 +87,11 @@ const panelFields = {
 		.number()
 		.int()
 		.describe(`Columns of breakers; one of ${oneOf(ROW_COUNTS)}`),
-	layout: z.enum(LAYOUTS).describe('Slot numbering scheme'),
+	layout: z
+		.enum(LAYOUTS)
+		.describe(
+			'Slot numbering: "Odd | Even" (two columns) or "Sequential" (1 to N in one line). Can’t change while the panel has 2-pole breakers',
+		),
 }
 
 const breakerFields = {
@@ -304,7 +313,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Update panel',
 			description:
-				'Change a panel’s details. Only the fields you pass change. The breaker count can’t drop below the highest slot in use.',
+				'Change a panel’s details. Only the fields you pass change. The breaker count can’t drop below the highest slot in use, and the layout can’t change while the panel has 2-pole breakers.',
 			inputSchema: {
 				panelId: z.string().describe('The panel’s id'),
 				...partial(panelFields),
@@ -347,7 +356,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Create breaker',
 			description:
-				'Add a breaker to a panel at a slot. Double-pole breakers and subpanel feeders also take the slot below (position + 2). Returns the new breaker’s id.',
+				'Add a breaker to a panel at a slot. Double-pole breakers and subpanel feeders also take a second slot: position + 2 in an "Odd | Even" panel, position + 1 in a "Sequential" panel. Returns the new breaker’s id.',
 			inputSchema: {
 				panelId: z.string().describe('The panel’s id'),
 				position: z

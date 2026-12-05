@@ -6,7 +6,7 @@ export const ROW_COUNTS = [1, 2] as const
 export const BREAKER_COUNTS = [
 	2, 4, 6, 8, 10, 12, 16, 20, 24, 30, 40, 42,
 ] as const
-export const LAYOUTS = ['Odd | Even'] as const
+export const LAYOUTS = ['Odd | Even', 'Sequential'] as const
 export const PANEL_AMPERAGES = [100, 125, 150, 200, 225, 400] as const
 export const DEFAULT_BREAKER_SIZES = [15, 20, 25, 30, 40, 50, 60] as const
 export const BREAKER_AMPERAGES = [
