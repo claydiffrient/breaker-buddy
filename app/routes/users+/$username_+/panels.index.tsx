@@ -1,11 +1,10 @@
 import { data, Link, redirect } from 'react-router'
-import { z } from 'zod'
 import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
 import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
-import { PanelSchema, type FormResult } from '#app/utils/panel-validation.ts'
+import { createPanel, failureData } from '#app/utils/panels.server.ts'
 import { type Route } from './+types/panels.index.ts'
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -50,22 +49,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 export async function action({ request, params }: Route.ActionArgs) {
 	const userId = await requireUserId(request)
 	const formData = await request.formData()
-
-	const submission = PanelSchema.safeParse(Object.fromEntries(formData))
-	if (!submission.success) {
-		const { fieldErrors, formErrors } = z.flattenError(submission.error)
-		return data(
-			{ status: 'error', fieldErrors, formErrors } satisfies FormResult,
-			{ status: 400 },
-		)
-	}
-
-	const panel = await prisma.panel.create({
-		data: { ...submission.data, ownerId: userId },
-		select: { id: true },
-	})
-
-	return redirect(`/users/${params.username}/panels/${panel.id}`)
+	const result = await createPanel(userId, Object.fromEntries(formData))
+	if (!result.ok) return failureData(result)
+	return redirect(`/users/${params.username}/panels/${result.value.id}`)
 }
 
 export default function PanelsIndexRoute({ loaderData }: Route.ComponentProps) {

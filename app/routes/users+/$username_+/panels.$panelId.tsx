@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { data, Link, redirect, useFetcher } from 'react-router'
-import { z } from 'zod'
 import { BreakerModal } from '#app/components/breaker-modal.tsx'
 import { DeletePanelDialog } from '#app/components/delete-panel-dialog.tsx'
 import {
@@ -13,21 +12,18 @@ import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import {
 	BREAKER_TYPE_LABELS,
-	checkFeeder,
-	checkPanelDelete,
-	checkPlacement,
 	isBreakerType,
-	isTwoPole,
 	occupiedSlots,
-	secondPoleSlot,
 } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { cn } from '#app/utils/misc.tsx'
+import { type FormResult } from '#app/utils/panel-validation.ts'
 import {
-	getBreakerSchema,
-	PanelSchema,
-	type FormResult,
-} from '#app/utils/panel-validation.ts'
+	changeBreaker,
+	deletePanel,
+	failureData,
+	updatePanel,
+} from '#app/utils/panels.server.ts'
 import { type Route } from './+types/panels.$panelId.ts'
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -69,255 +65,32 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 export async function action({ request, params }: Route.ActionArgs) {
 	const userId = await requireUserId(request)
 	const formData = await request.formData()
-
-	// Verify panel ownership
-	const panel = await prisma.panel.findFirst({
-		where: { id: params.panelId, ownerId: userId },
-		select: { id: true, breakerCount: true },
-	})
-
-	if (!panel) {
-		throw new Response('Panel not found', { status: 404 })
-	}
-
 	const intent = formData.get('intent')
-	if (intent === 'update-panel') return updatePanel(panel.id, formData)
+
+	if (intent === 'update-panel') {
+		const result = await updatePanel(
+			userId,
+			params.panelId,
+			Object.fromEntries(formData),
+		)
+		return result.ok
+			? data({ status: 'success' } satisfies FormResult)
+			: failureData(result)
+	}
 	if (intent === 'delete-panel') {
-		return deletePanel(panel.id, userId, params.username)
+		const result = await deletePanel(userId, params.panelId)
+		return result.ok
+			? redirect(`/users/${params.username}/panels`)
+			: failureData(result)
 	}
 
-	const submission = getBreakerSchema(panel.breakerCount).safeParse({
+	const result = await changeBreaker(userId, params.panelId, {
 		...Object.fromEntries(formData),
 		isOccupied: formData.get('isOccupied') === 'on',
 	})
-
-	if (!submission.success) {
-		const { fieldErrors, formErrors } = z.flattenError(submission.error)
-		return data(
-			{ status: 'error', fieldErrors, formErrors } satisfies FormResult,
-			{ status: 400 },
-		)
-	}
-
-	const input = submission.data
-	if (input.intent === 'delete') {
-		const { count } = await prisma.breaker.deleteMany({
-			where: { id: input.breakerId, panelId: panel.id },
-		})
-		if (count === 0) return formError('Breaker not found', 404)
-		return data({ status: 'success' } satisfies FormResult)
-	}
-
-	const existing =
-		input.intent === 'update'
-			? await prisma.breaker.findFirst({
-					// Scope by panel so a breaker ID from another panel can't be changed
-					where: { id: input.breakerId, panelId: panel.id },
-					select: {
-						id: true,
-						type: true,
-						position: true,
-						positionEnd: true,
-						_count: { select: { fixtures: true } },
-					},
-				})
-			: null
-	if (input.intent === 'update' && !existing) {
-		return formError('Breaker not found', 404)
-	}
-
-	const position =
-		input.intent === 'create' ? input.position : (existing?.position ?? 0)
-	const twoPole = isTwoPole(input.type)
-	const placement = {
-		id: existing?.id,
-		type: input.type,
-		position,
-		// A breaker that already spans two slots keeps its second slot, so
-		// imported breakers aren't moved
-		positionEnd: twoPole
-			? existing && isTwoPole(existing.type) && existing.positionEnd != null
-				? existing.positionEnd
-				: secondPoleSlot(position)
-			: null,
-		subPosition: input.subPosition,
-	}
-
-	const others = await prisma.breaker.findMany({
-		where: { panelId: panel.id },
-		select: {
-			id: true,
-			type: true,
-			position: true,
-			positionEnd: true,
-			subPosition: true,
-		},
-	})
-	const placementError = checkPlacement({
-		breaker: placement,
-		others,
-		breakerCount: panel.breakerCount,
-	})
-	if (placementError) return formError(placementError, 409)
-
-	const feederError = await checkFeederForOwner({
-		userId,
-		panelId: panel.id,
-		type: input.type,
-		subpanelId: input.subpanelId,
-		breakerId: existing?.id,
-		fixtureCount: existing?._count.fixtures ?? 0,
-	})
-	if (feederError) return formError(feederError, 400)
-
-	const fields = {
-		label: input.label,
-		amperage: input.amperage,
-		isOccupied: input.isOccupied,
-		type: input.type,
-		poles: twoPole ? 2 : 1,
-		positionEnd: placement.positionEnd,
-		subPosition: placement.subPosition,
-		subpanelId: input.subpanelId,
-	}
-	try {
-		if (existing) {
-			await prisma.breaker.update({ where: { id: existing.id }, data: fields })
-		} else {
-			await prisma.breaker.create({
-				data: { ...fields, position, panelId: panel.id },
-			})
-		}
-	} catch (error) {
-		// Another request took the slot (or the subpanel) between check and write
-		if (isUniqueConstraintError(error)) {
-			return formError('That slot was just taken; refresh and try again', 409)
-		}
-		throw error
-	}
-
-	return data({ status: 'success' } satisfies FormResult)
-}
-
-async function updatePanel(panelId: string, formData: FormData) {
-	const submission = PanelSchema.safeParse(Object.fromEntries(formData))
-	if (!submission.success) {
-		const { fieldErrors, formErrors } = z.flattenError(submission.error)
-		return data(
-			{ status: 'error', fieldErrors, formErrors } satisfies FormResult,
-			{ status: 400 },
-		)
-	}
-	// Shrinking the panel must not leave breakers outside it
-	const breakers = await prisma.breaker.findMany({
-		where: { panelId },
-		select: {
-			type: true,
-			position: true,
-			positionEnd: true,
-			subPosition: true,
-		},
-	})
-	const highestSlot = Math.max(0, ...breakers.flatMap(occupiedSlots))
-	if (highestSlot > submission.data.breakerCount) {
-		return data(
-			{
-				status: 'error',
-				fieldErrors: {
-					breakerCount: [
-						`Slot ${highestSlot} has a breaker; choose at least ${highestSlot} slots`,
-					],
-				},
-				formErrors: [],
-			} satisfies FormResult,
-			{ status: 400 },
-		)
-	}
-	await prisma.panel.update({ where: { id: panelId }, data: submission.data })
-	return data({ status: 'success' } satisfies FormResult)
-}
-
-async function deletePanel(panelId: string, userId: string, username: string) {
-	const [breakerCount, fedBy] = await Promise.all([
-		prisma.breaker.count({ where: { panelId } }),
-		prisma.breaker.findUnique({
-			where: { subpanelId: panelId },
-			select: { id: true },
-		}),
-	])
-	const error = checkPanelDelete({ breakerCount, fedByFeeder: !!fedBy })
-	if (error) return formError(error, 409)
-	await prisma.panel.deleteMany({ where: { id: panelId, ownerId: userId } })
-	return redirect(`/users/${username}/panels`)
-}
-
-async function checkFeederForOwner({
-	userId,
-	panelId,
-	type,
-	subpanelId,
-	breakerId,
-	fixtureCount,
-}: {
-	userId: string
-	panelId: string
-	type: string
-	subpanelId: string | null
-	breakerId?: string
-	fixtureCount: number
-}) {
-	if (type !== 'SUBPANEL_FEEDER' && !fixtureCount) {
-		return checkFeeder({
-			type,
-			panelId,
-			subpanelId,
-			ownedPanelIds: new Set(),
-			feeds: new Map(),
-		})
-	}
-	const [ownedPanels, feeders] = await Promise.all([
-		prisma.panel.findMany({ where: { ownerId: userId }, select: { id: true } }),
-		prisma.breaker.findMany({
-			where: { panel: { ownerId: userId }, subpanelId: { not: null } },
-			select: { id: true, panelId: true, subpanelId: true },
-		}),
-	])
-	const feeds = new Map<string, string>()
-	for (const feeder of feeders) {
-		if (feeder.subpanelId && feeder.id !== breakerId) {
-			feeds.set(feeder.subpanelId, feeder.panelId)
-		}
-	}
-	return checkFeeder({
-		type,
-		panelId,
-		subpanelId,
-		ownedPanelIds: new Set(ownedPanels.map((p) => p.id)),
-		feeds,
-		feederIdForSubpanel: feeders.find((f) => f.subpanelId === subpanelId)?.id,
-		breakerId,
-		fixtureCount,
-	})
-}
-
-function isUniqueConstraintError(error: unknown) {
-	return (
-		typeof error === 'object' &&
-		error !== null &&
-		'code' in error &&
-		error.code === 'P2002'
-	)
-}
-
-function formError(message: string, status: number) {
-	return data(
-		{
-			status: 'error',
-			fieldErrors: {},
-			formErrors: [message],
-		} satisfies FormResult,
-		{ status },
-	)
+	return result.ok
+		? data({ status: 'success' } satisfies FormResult)
+		: failureData(result)
 }
 
 export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {

@@ -10,7 +10,6 @@ import { requireUserId } from '#app/utils/auth.server.ts'
 import {
 	BREAKER_TYPE_LABELS,
 	breakerSlotName,
-	checkFixtureBreaker,
 	isBreakerType,
 } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
@@ -18,6 +17,12 @@ import {
 	FixtureActionSchema,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
+import {
+	createFixture,
+	deleteFixture,
+	failureData,
+	updateFixture,
+} from '#app/utils/panels.server.ts'
 import { type Route } from './+types/panels.$panelId_.breakers.$breakerId.ts'
 
 async function requireBreaker(
@@ -87,53 +92,24 @@ export async function action({ request, params }: Route.ActionArgs) {
 	}
 	const input = submission.data
 
-	switch (input.intent) {
-		case 'create-fixture': {
-			const error = checkFixtureBreaker(breaker.type)
-			if (error) return formError(error, 400)
-			await prisma.fixture.create({
-				data: { name: input.name, breakerId: breaker.id },
-			})
-			break
-		}
-		case 'update-fixture': {
-			// The destination must be one of the user's breakers, and not a feeder
-			const target = await prisma.breaker.findFirst({
-				where: { id: input.breakerId, panel: { ownerId: userId } },
-				select: { id: true, type: true },
-			})
-			if (!target) return formError('Breaker not found', 404)
-			const error = checkFixtureBreaker(target.type)
-			if (error) return formError(error, 400)
-			// Scoped by breaker so a fixture ID from elsewhere can't be changed
-			const { count } = await prisma.fixture.updateMany({
-				where: { id: input.fixtureId, breakerId: breaker.id },
-				data: { name: input.name, breakerId: target.id },
-			})
-			if (count === 0) return formError('Fixture not found', 404)
-			break
-		}
-		case 'delete-fixture': {
-			const { count } = await prisma.fixture.deleteMany({
-				where: { id: input.fixtureId, breakerId: breaker.id },
-			})
-			if (count === 0) return formError('Fixture not found', 404)
-			break
-		}
-	}
-
-	return data({ status: 'success' } satisfies FormResult)
-}
-
-function formError(message: string, status: number) {
-	return data(
-		{
-			status: 'error',
-			fieldErrors: {},
-			formErrors: [message],
-		} satisfies FormResult,
-		{ status },
-	)
+	const result =
+		input.intent === 'create-fixture'
+			? await createFixture(userId, { breakerId: breaker.id, name: input.name })
+			: input.intent === 'update-fixture'
+				? await updateFixture(userId, {
+						fixtureId: input.fixtureId,
+						name: input.name,
+						breakerId: input.breakerId,
+						// Only fixtures on this page's breaker
+						onBreakerId: breaker.id,
+					})
+				: await deleteFixture(userId, {
+						fixtureId: input.fixtureId,
+						onBreakerId: breaker.id,
+					})
+	return result.ok
+		? data({ status: 'success' } satisfies FormResult)
+		: failureData(result)
 }
 
 export default function BreakerRoute({ loaderData }: Route.ComponentProps) {
