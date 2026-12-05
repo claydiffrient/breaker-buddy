@@ -79,7 +79,7 @@ expect.extend({
 	async toHaveSessionForUser(response: Response, userId: string) {
 		const setCookies = response.headers.getSetCookie()
 		const sessionSetCookie = setCookies.find(
-			(c) => setCookieParser.parseString(c).name === 'en_session',
+			(c) => setCookieParser.parseString(c)?.name === 'en_session',
 		)
 
 		if (!sessionSetCookie) {
@@ -120,7 +120,7 @@ expect.extend({
 	async toSendToast(response: Response, toast: ToastInput) {
 		const setCookies = response.headers.getSetCookie()
 		const toastSetCookie = setCookies.find(
-			(c) => setCookieParser.parseString(c).name === 'en_toast',
+			(c) => setCookieParser.parseString(c)?.name === 'en_toast',
 		)
 
 		if (!toastSetCookie) {
@@ -164,6 +164,8 @@ interface CustomMatchers<R = unknown> {
 }
 
 declare module 'vitest' {
-	interface Assertion<T = any> extends CustomMatchers<T> {}
+	// type parameters must match vitest's own declaration of Assertion
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	interface Assertion<R, T> extends CustomMatchers<R> {}
 	interface AsymmetricMatchersContaining extends CustomMatchers {}
 }

@@ -1,4 +1,3 @@
-import { PrismaInstrumentation } from '@prisma/instrumentation'
 import { nodeProfilingIntegration } from '@sentry/profiling-node'
 import * as Sentry from '@sentry/react-router'
 
@@ -17,15 +16,17 @@ export function init() {
 			/\/site\.webmanifest/,
 		],
 		integrations: [
-			Sentry.prismaIntegration({
-				prismaInstrumentation: new PrismaInstrumentation(),
-			}),
+			Sentry.prismaIntegration(),
 			Sentry.httpIntegration(),
 			nodeProfilingIntegration(),
 		],
 		tracesSampler(samplingContext) {
 			// ignore healthcheck transactions by other services (consul, etc.)
-			if (samplingContext.request?.url?.includes('/resources/healthcheck')) {
+			if (
+				samplingContext.normalizedRequest?.url?.includes(
+					'/resources/healthcheck',
+				)
+			) {
 				return 0
 			}
 			return process.env.NODE_ENV === 'production' ? 1 : 0

@@ -276,8 +276,8 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 	)
 }
 
-export const meta: Route.MetaFunction = ({ data, params }) => {
-	const panel = data?.panel
+export const meta: Route.MetaFunction = ({ loaderData, params }) => {
+	const panel = loaderData?.panel
 	return [
 		{
 			title: panel

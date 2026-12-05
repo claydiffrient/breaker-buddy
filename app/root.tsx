@@ -61,9 +61,9 @@ export const links: Route.LinksFunction = () => {
 	].filter(Boolean)
 }
 
-export const meta: Route.MetaFunction = ({ data }) => {
+export const meta: Route.MetaFunction = ({ loaderData }) => {
 	return [
-		{ title: data ? 'Breaker Buddy' : 'Error | Breaker Buddy' },
+		{ title: loaderData ? 'Breaker Buddy' : 'Error | Breaker Buddy' },
 		{ name: 'description', content: `Your own captain's log` },
 	]
 }
