@@ -4,6 +4,8 @@ node_modules
 /build
 /server-build
 .env
+.env.production
+/data
 .cache
 
 /prisma/data.db

@@ -1,0 +1,27 @@
+# Runs Breaker Buddy on a single machine, such as a Raspberry Pi.
+# See docs/self-hosting.md for setup, secrets and HTTPS over Tailscale.
+services:
+  breaker-buddy:
+    image: ${BREAKER_BUDDY_IMAGE:-breaker-buddy:latest}
+    build:
+      context: .
+      dockerfile: other/Dockerfile
+    container_name: breaker-buddy
+    restart: unless-stopped
+    # Bound to localhost: reach it through `tailscale serve` (HTTPS), which
+    # login needs because session cookies are Secure in production.
+    ports:
+      - '127.0.0.1:${BREAKER_BUDDY_PORT:-3001}:3000'
+    volumes:
+      # SQLite database, cache database, uploaded images and image cache
+      - ./data:/data
+    env_file:
+      - .env.production
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '1.0'
+        reservations:
+          memory: 256M
+    # The image's HEALTHCHECK (GET /resources/healthcheck) applies.

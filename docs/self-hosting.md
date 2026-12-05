@@ -1,0 +1,154 @@
+# Self-hosting Breaker Buddy
+
+Breaker Buddy runs as a single Docker container with its SQLite database on a
+mounted volume. This guide targets a Raspberry Pi on a Tailscale tailnet, but
+works on any Linux machine with Docker.
+
+## Why Docker Compose
+
+- The `node:24-bookworm-slim` base image is multi-arch, so the same
+  `other/Dockerfile` builds natively for arm64 (Pi 4/5 on a 64-bit OS) and
+  amd64. Native modules (better-sqlite3, sharp) install for the right CPU.
+- `restart: unless-stopped` brings it back after a reboot or crash, with no
+  systemd unit to maintain.
+- Everything stateful lives in `./data` next to `docker-compose.yml`:
+  `sqlite.db`, `cache.db`, `uploads/` (profile and note images) and `images/`
+  (resized image cache). Back up that folder and you have everything.
+- On start the container runs `prisma migrate deploy`, so upgrading is just
+  pulling a new image and restarting.
+
+A bare systemd service would also work, but it means installing the right Node
+version on the Pi and rebuilding native modules yourself.
+
+## Requirements
+
+- A 64-bit OS (Raspberry Pi OS 64-bit or Ubuntu arm64). Check with `uname -m`:
+  it should print `aarch64`.
+- Docker with the Compose plugin (`docker compose version`).
+- Tailscale on the Pi, with MagicDNS and HTTPS certificates turned on in the
+  Tailscale admin console (DNS page).
+
+## 1. Get the code and configure secrets
+
+```sh
+git clone https://github.com/claydiffrient/breaker-buddy.git
+cd breaker-buddy
+cp .env.production.example .env.production
+# fill in SESSION_SECRET and HONEYPOT_SECRET, e.g. with `openssl rand -hex 32`
+nano .env.production
+```
+
+| Variable                                                          | Required | Notes                                                          |
+| ----------------------------------------------------------------- | -------- | -------------------------------------------------------------- |
+| `SESSION_SECRET`                                                  | yes      | Signs session cookies. Changing it logs everyone out.          |
+| `HONEYPOT_SECRET`                                                 | yes      | Signs the spam honeypot field.                                 |
+| `RESEND_API_KEY`                                                  | no       | Without it, emails (with their codes) are printed to the logs. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | no       | GitHub login. Leave unset to hide it.                          |
+| `SENTRY_DSN`                                                      | no       | Error reporting.                                               |
+| `AWS_*`, `BUCKET_NAME`                                            | no       | S3-compatible storage for uploads. Unset means local disk.     |
+
+The image sets the database paths, `PORT` and `NODE_ENV` itself; you don't need
+to.
+
+## 2. Build and start
+
+Either build on the Pi (simplest; the first build takes a while):
+
+```sh
+docker compose up -d --build
+```
+
+Or build on a faster machine and push to a registry. An Apple Silicon Mac builds
+arm64 natively:
+
+```sh
+docker buildx build --platform linux/arm64 -f other/Dockerfile \
+  -t <registry-user>/breaker-buddy:latest --push .
+```
+
+then on the Pi:
+
+```sh
+BREAKER_BUDDY_IMAGE=<registry-user>/breaker-buddy:latest docker compose pull
+BREAKER_BUDDY_IMAGE=<registry-user>/breaker-buddy:latest docker compose up -d
+```
+
+(Put `BREAKER_BUDDY_IMAGE=...` in a `.env` file next to `docker-compose.yml` so
+you don't have to repeat it.)
+
+Check it's healthy:
+
+```sh
+docker compose ps        # STATUS should say (healthy) after ~a minute
+docker compose logs -f
+curl -sI localhost:3001 | head -1                # HTTP/1.1 200 OK
+```
+
+The app listens on `127.0.0.1:3001` by default. Set `BREAKER_BUDDY_PORT` in
+`.env` to use another host port.
+
+### Replacing an older container
+
+If an older Breaker Buddy container already runs on the Pi, stop it first
+(`docker compose down` in its folder) so port 3001 is free. Keep its data folder
+until you've checked the new one; this version's database is a fresh
+`data/sqlite.db` and is not read from the old location.
+
+## 3. HTTPS over Tailscale
+
+Login needs HTTPS: session cookies are `Secure` in production, so a plain
+`http://` address will not keep you signed in. `tailscale serve` gives the Pi a
+real certificate for its MagicDNS name and proxies to the container, and it is
+reachable only from your tailnet:
+
+```sh
+sudo tailscale serve --bg 3001
+tailscale serve status
+```
+
+Breaker Buddy is then at `https://<your-pi>.<tailnet>.ts.net/`.
+
+If another app already uses the root of that name, give Breaker Buddy its own
+HTTPS port (the app expects to be served at `/`, so don't use a path prefix):
+
+```sh
+sudo tailscale serve --bg --https=8443 3001
+# https://<your-pi>.<tailnet>.ts.net:8443/
+```
+
+`sudo tailscale serve reset` removes the configuration. To share it on the
+public internet you would use `tailscale funnel` instead; it's not needed for
+tailnet-only use.
+
+## First sign-in
+
+Open the site and sign up. Without `RESEND_API_KEY`, the verification code is in
+the logs:
+
+```sh
+docker compose logs breaker-buddy | grep -i -A3 "would have sent"
+```
+
+## Updating
+
+```sh
+git pull
+docker compose up -d --build     # or `docker compose pull && docker compose up -d`
+```
+
+Migrations run automatically when the container starts.
+
+## Backups
+
+The database runs in WAL mode, so copy it with SQLite's backup command rather
+than `cp`:
+
+```sh
+docker compose exec breaker-buddy sh -c 'sqlite3 "$DATABASE_PATH" ".backup /data/backup.db"'
+cp data/backup.db ~/breaker-buddy-$(date +%F).db
+```
+
+Also copy `data/uploads/` if you use profile or note images.
+
+`docker compose exec breaker-buddy database-cli` opens a SQLite shell on the
+live database.

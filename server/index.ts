@@ -53,10 +53,12 @@ const serverBuildContext = remember('serverBuildContext', () =>
 const getHost = (req: { get: (key: string) => string | undefined }) =>
 	req.get('X-Forwarded-Host') ?? req.get('host') ?? ''
 
-// fly is our proxy
-app.set('trust proxy', true)
+// Only trust forwarding headers from a proxy on this machine or the local
+// network (for example `tailscale serve` on the host reaching the container
+// through Docker's bridge). Clients connecting directly can't spoof their IP.
+app.set('trust proxy', 'loopback, linklocal, uniquelocal')
 
-// ensure HTTPS only (X-Forwarded-Proto comes from Fly)
+// ensure HTTPS only (X-Forwarded-Proto comes from the reverse proxy)
 app.use((req, res, next) => {
 	if (req.method !== 'GET') return next()
 	const proto = req.get('X-Forwarded-Proto')
@@ -138,15 +140,11 @@ const rateLimitDefault = {
 	limit: 1000 * maxMultiple,
 	standardHeaders: true,
 	legacyHeaders: false,
-	validate: { trustProxy: false },
-	// Malicious users can spoof their IP address which means we should not default
-	// to trusting req.ip when hosted on Fly.io. However, users cannot spoof Fly-Client-Ip.
-	// When sitting behind a CDN such as cloudflare, replace fly-client-ip with the CDN
-	// specific header such as cf-connecting-ip
+	// req.ip honours X-Forwarded-For only from the trusted proxies above.
 	keyGenerator: (req: express.Request) => {
 		// ipKeyGenerator groups IPv6 addresses by subnet so a single user
 		// can't sidestep the limit by rotating through their IPv6 range
-		return ipKeyGenerator(req.get('fly-client-ip') ?? `${req.ip}`)
+		return ipKeyGenerator(`${req.ip}`)
 	},
 }
 

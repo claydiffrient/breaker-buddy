@@ -1,9 +1,21 @@
-# This file is moved to the root directory before building the image
+# Used by `docker build -f other/Dockerfile .` (BuildKit picks up
+# <Dockerfile>.dockerignore next to the Dockerfile)
 
 /node_modules
 *.log
 .DS_Store
 .env
+.git
 /.cache
-/public/build
 /build
+/server-build
+/public/build
+/app/generated
+/data
+/prisma/*.db*
+/other/*.db*
+/playwright-report
+/test-results
+/coverage
+/tests/fixtures/uploaded
+/tests/fixtures/openimg

@@ -1,14 +1,46 @@
 import { createHash, createHmac } from 'crypto'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import { type FileUpload } from '@mjackson/form-data-parser'
 import { createId } from '@paralleldrive/cuid2'
 
 const STORAGE_ENDPOINT = process.env.AWS_ENDPOINT_URL_S3
-const STORAGE_BUCKET = process.env.BUCKET_NAME
-const STORAGE_ACCESS_KEY = process.env.AWS_ACCESS_KEY_ID
-const STORAGE_SECRET_KEY = process.env.AWS_SECRET_ACCESS_KEY
-const STORAGE_REGION = process.env.AWS_REGION
+const STORAGE_BUCKET = process.env.BUCKET_NAME ?? ''
+const STORAGE_ACCESS_KEY = process.env.AWS_ACCESS_KEY_ID ?? ''
+const STORAGE_SECRET_KEY = process.env.AWS_SECRET_ACCESS_KEY ?? ''
+const STORAGE_REGION = process.env.AWS_REGION ?? ''
+
+/**
+ * Without S3 settings, uploads are kept on local disk under UPLOADS_DIR
+ * (the Docker image points this at the /data volume).
+ */
+export const isLocalStorage = !STORAGE_ENDPOINT
+const UPLOADS_DIR = path.resolve(process.env.UPLOADS_DIR ?? './data/uploads')
+
+/**
+ * Maps an object key to its file under UPLOADS_DIR, or returns null if the
+ * key would point outside it.
+ */
+export function getLocalStoragePath(key: string) {
+	const filePath = path.resolve(UPLOADS_DIR, key)
+	if (!filePath.startsWith(UPLOADS_DIR + path.sep)) return null
+	return filePath
+}
+
+function getFileExtension(file: File | FileUpload) {
+	const extension = file.name.includes('.') ? file.name.split('.').pop() : ''
+	return (extension ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 10)
+}
 
 async function uploadToStorage(file: File | FileUpload, key: string) {
+	if (isLocalStorage) {
+		const filePath = getLocalStoragePath(key)
+		if (!filePath) throw new Error(`Invalid object key: ${key}`)
+		await fs.mkdir(path.dirname(filePath), { recursive: true })
+		await fs.writeFile(filePath, Buffer.from(await file.arrayBuffer()))
+		return key
+	}
+
 	const { url, headers } = getSignedPutRequestInfo(file, key)
 
 	const uploadResponse = await fetch(url, {
@@ -31,7 +63,7 @@ export async function uploadProfileImage(
 	file: File | FileUpload,
 ) {
 	const fileId = createId()
-	const fileExtension = file.name.split('.').pop() || ''
+	const fileExtension = getFileExtension(file)
 	const timestamp = Date.now()
 	const key = `users/${userId}/profile-images/${timestamp}-${fileId}.${fileExtension}`
 	return uploadToStorage(file, key)
@@ -43,7 +75,7 @@ export async function uploadNoteImage(
 	file: File | FileUpload,
 ) {
 	const fileId = createId()
-	const fileExtension = file.name.split('.').pop() || ''
+	const fileExtension = getFileExtension(file)
 	const timestamp = Date.now()
 	const key = `users/${userId}/notes/${noteId}/images/${timestamp}-${fileId}.${fileExtension}`
 	return uploadToStorage(file, key)
