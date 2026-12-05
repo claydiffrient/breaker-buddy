@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { data, Link, useFetcher } from 'react-router'
+import { z } from 'zod'
 import { BreakerModal } from '#app/components/breaker-modal.tsx'
 import {
 	PanelLayout,
@@ -58,7 +59,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 	})
 
 	if (!submission.success) {
-		const { fieldErrors, formErrors } = submission.error.flatten()
+		const { fieldErrors, formErrors } = z.flattenError(submission.error)
 		return data(
 			{ status: 'error', fieldErrors, formErrors } satisfies FormResult,
 			{ status: 400 },

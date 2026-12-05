@@ -17,27 +17,23 @@ export const BREAKER_LABEL_MAX = 100
 
 function oneOf<T extends number>(values: readonly T[], message: string) {
 	return z.coerce
-		.number({ invalid_type_error: message })
+		.number({ error: message })
 		.refine((value): value is T => values.includes(value as T), { message })
 }
 
 export const PanelSchema = z.object({
 	label: z
-		.string({ required_error: 'Label is required' })
+		.string({ error: 'Label is required' })
 		.trim()
 		.min(1, 'Label is required')
 		.max(
 			PANEL_LABEL_MAX,
 			`Label must be ${PANEL_LABEL_MAX} characters or less`,
 		),
-	orientation: z.enum(ORIENTATIONS, {
-		errorMap: () => ({ message: 'Choose an orientation' }),
-	}),
+	orientation: z.enum(ORIENTATIONS, { error: 'Choose an orientation' }),
 	rows: oneOf(ROW_COUNTS, 'Choose 1 or 2 rows'),
 	breakerCount: oneOf(BREAKER_COUNTS, 'Choose a breaker count'),
-	layout: z.enum(LAYOUTS, {
-		errorMap: () => ({ message: 'Choose a layout' }),
-	}),
+	layout: z.enum(LAYOUTS, { error: 'Choose a layout' }),
 	panelAmperage: oneOf(PANEL_AMPERAGES, 'Choose a panel amperage'),
 	defaultBreakerSize: oneOf(
 		DEFAULT_BREAKER_SIZES,
@@ -68,7 +64,7 @@ export function getBreakerSchema(breakerCount: number) {
 		z.object({
 			intent: z.literal('create'),
 			position: z.coerce
-				.number({ invalid_type_error: 'Invalid position' })
+				.number({ error: 'Invalid position' })
 				.int('Invalid position')
 				.min(1, 'Invalid position')
 				.max(breakerCount, 'Position is outside this panel'),
