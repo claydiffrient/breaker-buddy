@@ -42,6 +42,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 					},
 				},
 			},
+			rooms: { orderBy: { name: 'asc' } },
 			password: false, // <-- intentionally omit password
 			sessions: true,
 			roles: true,

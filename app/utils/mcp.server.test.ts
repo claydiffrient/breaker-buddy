@@ -127,6 +127,7 @@ describe('tools', () => {
 			'delete_panel',
 			'get_panel',
 			'list_panels',
+			'list_rooms',
 			'search',
 			'update_breaker',
 			'update_fixture',
@@ -170,7 +171,7 @@ describe('tools', () => {
 					id: breakerId,
 					slot: 'Slot 1',
 					label: 'Kitchen',
-					fixtures: [{ id: fixtureId, name: 'Dishwasher' }],
+					fixtures: [{ id: fixtureId, name: 'Dishwasher', room: '' }],
 				},
 				{ id: dryerId, slot: 'Slots 2–4', type: 'DOUBLE_POLE' },
 			],
@@ -215,6 +216,42 @@ describe('tools', () => {
 		await callJson(client, 'delete_breaker', { breakerId: dryerId })
 		await callJson(client, 'delete_panel', { panelId })
 		expect(await prisma.panel.count({ where: { id: panelId } })).toBe(0)
+	})
+
+	test('lists the breakers that serve each room', async () => {
+		const { panelId } = await callJson(client, 'create_panel', {
+			name: 'Main panel',
+		})
+		const { breakerId } = await callJson(client, 'create_breaker', {
+			panelId,
+			position: 1,
+			amperage: 20,
+		})
+		const { fixtureId } = await callJson(client, 'create_fixture', {
+			breakerId,
+			name: 'Dishwasher',
+			room: 'Kitchen',
+		})
+		await callJson(client, 'create_fixture', { breakerId, name: 'Hall light' })
+
+		const { rooms } = await callJson(client, 'list_rooms')
+		expect(rooms).toEqual([
+			expect.objectContaining({
+				name: 'Kitchen',
+				breakers: [
+					expect.objectContaining({
+						id: breakerId,
+						slot: 'Slot 1',
+						panel: { id: panelId, name: 'Main panel' },
+						fixtures: [{ id: fixtureId, name: 'Dishwasher' }],
+					}),
+				],
+			}),
+		])
+		const found = await callJson(client, 'search', { query: 'kitchen' })
+		expect(found.fixtures).toEqual([
+			expect.objectContaining({ id: fixtureId, room: 'Kitchen' }),
+		])
 	})
 
 	test('marks breakers as GFCI, AFCI or dual function', async () => {

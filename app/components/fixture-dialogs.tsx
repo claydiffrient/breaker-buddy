@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useFetcher } from 'react-router'
 import {
 	FIXTURE_NAME_MAX,
+	ROOM_NAME_MAX,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
 import { ErrorList, Field, SelectField } from './forms.tsx'
@@ -24,7 +25,7 @@ export interface BreakerOption {
 }
 
 /** A fetcher whose result only counts once the dialog has been reopened. */
-function useDialogFetcher() {
+export function useDialogFetcher() {
 	const fetcher = useFetcher<FormResult>()
 	const [open, setOpen] = useState(false)
 	const [dataAtOpen, setDataAtOpen] = useState<FormResult | undefined>()
@@ -40,22 +41,26 @@ function useDialogFetcher() {
 }
 
 /**
- * Adds a fixture to the current breaker, or edits one (rename, or move it to
- * another breaker) when `fixture` is given.
+ * Adds a fixture to the current breaker, or edits one (rename, change its room,
+ * or move it to another breaker) when `fixture` is given.
  */
 export function FixtureFormDialog({
 	fixture,
 	breakerId,
 	breakerOptions,
+	roomNames,
 	trigger,
 }: {
-	fixture?: { id: string; name: string }
+	fixture?: { id: string; name: string; room: { name: string } | null }
 	breakerId: string
 	breakerOptions: BreakerOption[]
+	/** Rooms to suggest; typing any other name creates that room */
+	roomNames: string[]
 	trigger: React.ReactNode
 }) {
 	const { fetcher, dialogOpen, onOpenChange, errors } = useDialogFetcher()
 	const isEditing = !!fixture
+	const roomListId = useId()
 
 	return (
 		<Dialog open={dialogOpen} onOpenChange={onOpenChange}>
@@ -67,7 +72,7 @@ export function FixtureFormDialog({
 					</DialogTitle>
 					<DialogDescription>
 						{isEditing
-							? 'Rename the fixture or move it to another breaker.'
+							? 'Rename the fixture, change its room or move it to another breaker.'
 							: 'Name something this breaker powers.'}
 					</DialogDescription>
 				</DialogHeader>
@@ -91,6 +96,23 @@ export function FixtureFormDialog({
 						}}
 						errors={errors?.fieldErrors.name}
 					/>
+					<Field
+						labelProps={{ children: 'Room (optional)' }}
+						inputProps={{
+							name: 'room',
+							placeholder: 'e.g., Kitchen',
+							maxLength: ROOM_NAME_MAX,
+							defaultValue: fixture?.room?.name,
+							list: roomListId,
+							autoComplete: 'off',
+						}}
+						errors={errors?.fieldErrors.room}
+					/>
+					<datalist id={roomListId}>
+						{roomNames.map((name) => (
+							<option key={name} value={name} />
+						))}
+					</datalist>
 					{isEditing ? (
 						<SelectField
 							labelProps={{ children: 'Breaker' }}

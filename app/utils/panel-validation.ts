@@ -126,12 +126,46 @@ export const FixtureNameSchema = z
 	.min(1, 'Name is required')
 	.max(FIXTURE_NAME_MAX, `Name must be ${FIXTURE_NAME_MAX} characters or less`)
 
+export const ROOM_NAME_MAX = 50
+
+export const RoomNameSchema = z
+	.string({ error: 'Room name is required' })
+	.trim()
+	.min(1, 'Room name is required')
+	.max(ROOM_NAME_MAX, `Room must be ${ROOM_NAME_MAX} characters or less`)
+
+/**
+ * A fixture's room, by name. Blank means no room; leaving it out means "don't
+ * change it".
+ */
+export const FixtureRoomSchema = z
+	.string()
+	.trim()
+	.max(ROOM_NAME_MAX, `Room must be ${ROOM_NAME_MAX} characters or less`)
+	.optional()
+
+export const RoomActionSchema = z.discriminatedUnion('intent', [
+	z.object({ intent: z.literal('rename-room'), name: RoomNameSchema }),
+	z.object({ intent: z.literal('delete-room') }),
+	z.object({
+		intent: z.literal('assign-fixtures'),
+		fixtureIds: z
+			.array(z.string().min(1))
+			.min(1, 'Choose at least one fixture'),
+	}),
+])
+
 export const FixtureActionSchema = z.discriminatedUnion('intent', [
-	z.object({ intent: z.literal('create-fixture'), name: FixtureNameSchema }),
+	z.object({
+		intent: z.literal('create-fixture'),
+		name: FixtureNameSchema,
+		room: FixtureRoomSchema,
+	}),
 	z.object({
 		intent: z.literal('update-fixture'),
 		fixtureId: z.string().min(1, 'Fixture ID is required'),
 		name: FixtureNameSchema,
+		room: FixtureRoomSchema,
 		// Moving the fixture to another of the user's breakers
 		breakerId: z.string().min(1, 'Choose a breaker'),
 	}),

@@ -1,5 +1,5 @@
 /**
- * Changes to panels, breakers and fixtures, scoped to their owner. The route
+ * Changes to panels, breakers, fixtures and rooms, scoped to their owner. The route
  * actions and the MCP endpoint both go through these, so the same validation
  * and ownership rules apply however a change arrives.
  *
@@ -23,8 +23,10 @@ import {
 import { prisma } from './db.server.ts'
 import {
 	FixtureNameSchema,
+	FixtureRoomSchema,
 	getBreakerSchema,
 	PanelSchema,
+	RoomNameSchema,
 	type FieldErrors,
 	type FormResult,
 } from './panel-validation.ts'
@@ -426,21 +428,33 @@ async function findFixtureBreaker(userId: string, breakerId: string) {
 
 export async function createFixture(
 	userId: string,
-	{ breakerId, name }: { breakerId: string; name: unknown },
+	{
+		breakerId,
+		name,
+		room,
+	}: { breakerId: string; name: unknown; room?: unknown },
 ): Promise<ServiceResult<{ id: string }>> {
 	const parsedName = FixtureNameSchema.safeParse(name)
-	if (!parsedName.success) return invalidName(parsedName.error)
+	if (!parsedName.success) return invalidField('name', parsedName.error)
+	const parsedRoom = FixtureRoomSchema.safeParse(room)
+	if (!parsedRoom.success) return invalidField('room', parsedRoom.error)
 	const breaker = await findFixtureBreaker(userId, breakerId)
 	if (!breaker.ok) return breaker
 	const fixture = await prisma.fixture.create({
-		data: { name: parsedName.data, breakerId: breaker.value.id },
+		data: {
+			name: parsedName.data,
+			breakerId: breaker.value.id,
+			roomId: await resolveRoomId(userId, parsedRoom.data),
+		},
 		select: { id: true },
 	})
 	return ok(fixture)
 }
 
 /**
- * Renames a fixture and/or moves it to another of the user's breakers. Pass
+ * Renames a fixture and/or moves it to another of the user's breakers. `room`
+ * is a room's name: a new name creates the room, blank takes the fixture out of
+ * its room, and leaving it out keeps the room as it is. Pass
  * `onBreakerId` to only change a fixture that's on that breaker.
  */
 export async function updateFixture(
@@ -449,21 +463,35 @@ export async function updateFixture(
 		fixtureId,
 		name,
 		breakerId,
+		room,
 		onBreakerId,
 	}: {
 		fixtureId: string
 		name: unknown
+		room?: unknown
 		breakerId: string
 		onBreakerId?: string
 	},
 ): Promise<ServiceResult> {
 	const parsedName = FixtureNameSchema.safeParse(name)
-	if (!parsedName.success) return invalidName(parsedName.error)
+	if (!parsedName.success) return invalidField('name', parsedName.error)
+	const parsedRoom = FixtureRoomSchema.safeParse(room)
+	if (!parsedRoom.success) return invalidField('room', parsedRoom.error)
 	const target = await findFixtureBreaker(userId, breakerId)
 	if (!target.ok) return target
+	// Checked first so a bad fixture id doesn't leave a new, empty room behind
+	const fixture = await prisma.fixture.findFirst({
+		where: fixtureScope(userId, fixtureId, onBreakerId),
+		select: { id: true },
+	})
+	if (!fixture) return fail('Fixture not found', 404)
 	const { count } = await prisma.fixture.updateMany({
 		where: fixtureScope(userId, fixtureId, onBreakerId),
-		data: { name: parsedName.data, breakerId: target.value.id },
+		data: {
+			name: parsedName.data,
+			breakerId: target.value.id,
+			roomId: await resolveRoomId(userId, parsedRoom.data),
+		},
 	})
 	if (count === 0) return fail('Fixture not found', 404)
 	return ok(null)
@@ -490,11 +518,118 @@ function fixtureScope(userId: string, fixtureId: string, onBreakerId?: string) {
 	}
 }
 
-function invalidName(error: z.ZodError): ServiceFailure {
+function invalidField(field: string, error: z.ZodError): ServiceFailure {
 	return {
 		ok: false,
 		status: 400,
-		fieldErrors: { name: error.issues.map((issue) => issue.message) },
+		fieldErrors: { [field]: error.issues.map((issue) => issue.message) },
 		formErrors: [],
 	}
+}
+
+// Rooms
+
+/**
+ * The user's room with this name, ignoring case, so "kitchen" and "Kitchen"
+ * are one room. SQLite's own comparison is case-sensitive, and a home has few
+ * enough rooms to compare here.
+ */
+async function findRoomByName(userId: string, name: string) {
+	const rooms = await prisma.room.findMany({
+		where: { ownerId: userId },
+		select: { id: true, name: true },
+	})
+	return rooms.find((room) => room.name.toLowerCase() === name.toLowerCase())
+}
+
+async function findOrCreateRoom(userId: string, name: string) {
+	return (
+		(await findRoomByName(userId, name)) ??
+		// An upsert, in case another request just created it
+		(await prisma.room.upsert({
+			where: { ownerId_name: { ownerId: userId, name } },
+			create: { ownerId: userId, name },
+			update: {},
+			select: { id: true, name: true },
+		}))
+	)
+}
+
+/** The `roomId` to save for a room name; undefined leaves it unchanged. */
+async function resolveRoomId(userId: string, name: string | undefined) {
+	if (name === undefined) return undefined
+	if (name === '') return null
+	return (await findOrCreateRoom(userId, name)).id
+}
+
+function roomExists(name: string): ServiceFailure {
+	return {
+		ok: false,
+		status: 409,
+		fieldErrors: { name: [`You already have a room called ${name}`] },
+		formErrors: [],
+	}
+}
+
+export async function createRoom(
+	userId: string,
+	{ name }: { name: unknown },
+): Promise<ServiceResult<{ id: string }>> {
+	const parsedName = RoomNameSchema.safeParse(name)
+	if (!parsedName.success) return invalidField('name', parsedName.error)
+	const existing = await findRoomByName(userId, parsedName.data)
+	if (existing) return roomExists(existing.name)
+	const room = await findOrCreateRoom(userId, parsedName.data)
+	return ok({ id: room.id })
+}
+
+export async function renameRoom(
+	userId: string,
+	{ roomId, name }: { roomId: string; name: unknown },
+): Promise<ServiceResult> {
+	const parsedName = RoomNameSchema.safeParse(name)
+	if (!parsedName.success) return invalidField('name', parsedName.error)
+	const existing = await findRoomByName(userId, parsedName.data)
+	if (existing && existing.id !== roomId) return roomExists(existing.name)
+	try {
+		const { count } = await prisma.room.updateMany({
+			where: { id: roomId, ownerId: userId },
+			data: { name: parsedName.data },
+		})
+		if (count === 0) return fail('Room not found', 404)
+	} catch (error) {
+		if (isUniqueConstraintError(error)) return roomExists(parsedName.data)
+		throw error
+	}
+	return ok(null)
+}
+
+/** Deletes a room. Its fixtures stay on their breakers, without a room. */
+export async function deleteRoom(
+	userId: string,
+	roomId: string,
+): Promise<ServiceResult> {
+	const { count } = await prisma.room.deleteMany({
+		where: { id: roomId, ownerId: userId },
+	})
+	if (count === 0) return fail('Room not found', 404)
+	return ok(null)
+}
+
+/** Puts several of the user's fixtures in a room at once. */
+export async function assignFixturesToRoom(
+	userId: string,
+	{ roomId, fixtureIds }: { roomId: string; fixtureIds: string[] },
+): Promise<ServiceResult> {
+	const room = await prisma.room.findFirst({
+		where: { id: roomId, ownerId: userId },
+		select: { id: true },
+	})
+	if (!room) return fail('Room not found', 404)
+	const { count } = await prisma.fixture.updateMany({
+		where: { id: { in: fixtureIds }, breaker: { panel: { ownerId: userId } } },
+		data: { roomId: room.id },
+	})
+	if (count === 0) return fail('Fixture not found', 404)
+	return ok(null)
 }
