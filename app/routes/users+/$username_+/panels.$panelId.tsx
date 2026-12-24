@@ -335,6 +335,10 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 							? `${panelsPath}/${panel.id}/breakers/${selection.slot.breaker.id}`
 							: undefined
 					}
+					fixtureCount={
+						panel.breakers.find((b) => b.id === selection.slot.breaker?.id)
+							?.fixtures.length
+					}
 				/>
 			) : null}
 		</div>
