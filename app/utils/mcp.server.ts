@@ -17,6 +17,7 @@ import {
 	isTandem,
 } from './breaker-rules.ts'
 import { prisma } from './db.server.ts'
+import { getPanelChecks } from './load-checks.server.ts'
 import {
 	BREAKER_AMPERAGES,
 	BREAKER_COUNT_MAX,
@@ -48,6 +49,8 @@ A panel's layout says how its slots are numbered:
 In either layout a double-pole breaker can't start in a slot whose second slot would be past the end of the panel. A panel's layout can't change while it has double-pole breakers or subpanel feeders.
 
 A tandem breaker puts two half-breakers (A and B) in one slot. A breaker can have built-in GFCI (ground-fault) and/or AFCI (arc-fault) protection; both means a dual-function breaker.
+
+get_panel also returns warnings about sizes that don't fit together, and a load estimate. Both are rough guidance based on what has been entered, not a code load calculation: say so when you pass them on, and suggest an electrician before anyone adds a large load or changes a breaker's size.
 
 Start with list_panels or search, then get_panel for a panel's breakers and fixtures. Use the ids those return when changing things.`
 
@@ -83,6 +86,13 @@ const panelFields = {
 		.int()
 		.describe(
 			`Amperage new breakers start at; one of ${oneOf(DEFAULT_BREAKER_SIZES)}`,
+		),
+	floorArea: z
+		.number()
+		.int()
+		.nullable()
+		.describe(
+			'Floor area of the home in square feet, for a main panel’s load estimate; null for none',
 		),
 	orientation: z
 		.enum(ORIENTATIONS)
@@ -140,6 +150,13 @@ const breakerFields = {
 		),
 }
 
+const fixtureWatts = z
+	.number()
+	.int()
+	.nullable()
+	.optional()
+	.describe('Rated power in watts, from its label; null when unknown')
+
 export function createMcpServer(userId: string) {
 	const server = new McpServer(
 		{ name: 'breaker-buddy', version: '1.0.0' },
@@ -177,7 +194,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Get panel',
 			description:
-				'Get one panel with every breaker in it, in slot order, and the fixtures on each breaker.',
+				'Get one panel with every breaker in it, in slot order, the fixtures on each breaker, any size warnings and an estimate of its load.',
 			inputSchema: { panelId: z.string().describe('The panel’s id') },
 			annotations: READ_ONLY,
 		},
@@ -196,6 +213,7 @@ export function createMcpServer(userId: string) {
 			const { breakers, ...rest } = panel
 			return json({
 				panel: { ...formatPanel(rest), breakers: breakers.map(formatBreaker) },
+				...(await getPanelChecks(userId, panelId)),
 			})
 		},
 	)
@@ -330,6 +348,7 @@ export function createMcpServer(userId: string) {
 					.describe(
 						`${panelFields.defaultBreakerSize.description}. Default 20`,
 					),
+				floorArea: panelFields.floorArea.optional(),
 				orientation: panelFields.orientation
 					.optional()
 					.describe(`${panelFields.orientation.description}. Default vertical`),
@@ -515,12 +534,13 @@ export function createMcpServer(userId: string) {
 					.string()
 					.optional()
 					.describe('Room it’s in, e.g. "Kitchen"; a new name adds the room'),
+				watts: fixtureWatts,
 			},
 			annotations: WRITE,
 		},
-		async ({ breakerId, name, room }) =>
+		async ({ breakerId, name, room, watts }) =>
 			result(
-				await createFixture(userId, { breakerId, name, room }),
+				await createFixture(userId, { breakerId, name, room, watts }),
 				(fixture) => ({ fixtureId: fixture.id }),
 			),
 	)
@@ -530,7 +550,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Update fixture',
 			description:
-				'Rename a fixture, change its room or move it to another breaker. Only the fields you pass change.',
+				'Rename a fixture, change its room or watts, or move it to another breaker. Only the fields you pass change.',
 			inputSchema: {
 				fixtureId: z.string().describe('The fixture’s id'),
 				name: z.string().optional().describe('New name'),
@@ -544,10 +564,11 @@ export function createMcpServer(userId: string) {
 					.describe(
 						'Room it’s in; a new name adds the room, "" takes it out of its room',
 					),
+				watts: fixtureWatts,
 			},
 			annotations: { ...WRITE, idempotentHint: true },
 		},
-		async ({ fixtureId, name, breakerId, room }) => {
+		async ({ fixtureId, name, breakerId, room, watts }) => {
 			const fixture = await prisma.fixture.findFirst({
 				where: { id: fixtureId, ...ownFixtures(userId) },
 				select: { name: true, breakerId: true },
@@ -559,6 +580,7 @@ export function createMcpServer(userId: string) {
 					name: name ?? fixture.name,
 					breakerId: breakerId ?? fixture.breakerId,
 					room,
+					watts,
 				}),
 				() => ({ updated: true }),
 			)
@@ -601,6 +623,7 @@ const panelSelect = {
 	panelAmperage: true,
 	defaultBreakerSize: true,
 	notes: true,
+	floorArea: true,
 	fedBy: { select: { id: true, panel: { select: { id: true, label: true } } } },
 } as const
 
@@ -619,7 +642,12 @@ const breakerSelect = {
 	subpanel: { select: { id: true, label: true } },
 	fixtures: {
 		orderBy: { name: 'asc' },
-		select: { id: true, name: true, room: { select: { name: true } } },
+		select: {
+			id: true,
+			name: true,
+			watts: true,
+			room: { select: { name: true } },
+		},
 	},
 } as const
 
@@ -633,6 +661,7 @@ function formatPanel(panel: {
 	panelAmperage: number
 	defaultBreakerSize: number
 	notes: string
+	floorArea: number | null
 	fedBy: { id: string; panel: { id: string; label: string } } | null
 }) {
 	return {
@@ -642,6 +671,7 @@ function formatPanel(panel: {
 		breakerCount: panel.breakerCount,
 		panelAmperage: panel.panelAmperage,
 		defaultBreakerSize: panel.defaultBreakerSize,
+		floorArea: panel.floorArea,
 		orientation: panel.orientation,
 		layout: panel.layout,
 		notes: panel.notes,
@@ -668,7 +698,12 @@ function formatBreaker(breaker: {
 	afci: boolean
 	notes: string
 	subpanel: { id: string; label: string } | null
-	fixtures: { id: string; name: string; room: { name: string } | null }[]
+	fixtures: {
+		id: string
+		name: string
+		watts: number | null
+		room: { name: string } | null
+	}[]
 }) {
 	return {
 		id: breaker.id,
@@ -686,9 +721,10 @@ function formatBreaker(breaker: {
 		feeds: breaker.subpanel
 			? { panelId: breaker.subpanel.id, panelName: breaker.subpanel.label }
 			: null,
-		fixtures: breaker.fixtures.map(({ id, name, room }) => ({
+		fixtures: breaker.fixtures.map(({ id, name, watts, room }) => ({
 			id,
 			name,
+			watts,
 			room: room?.name ?? '',
 		})),
 	}
