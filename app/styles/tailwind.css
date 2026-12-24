@@ -218,3 +218,26 @@
 		border-color: hsl(var(--border));
 	}
 }
+
+/* The printable circuit directory. A named page keeps its margins from
+   changing how the QR label or any other page prints. It is set on the body,
+   because switching page names partway down would add a blank page. */
+@page directory {
+	margin: 0.5in;
+}
+
+.print-sheet {
+	print-color-adjust: exact;
+}
+
+@media print {
+	body:has(.print-sheet) {
+		page: directory;
+		background: white;
+
+		/* The app shell fills the screen, which would spill onto extra pages */
+		.min-h-screen {
+			min-height: 0;
+		}
+	}
+}
