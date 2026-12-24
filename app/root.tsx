@@ -224,7 +224,7 @@ function App() {
 						<div className="ml-auto hidden max-w-sm flex-1 sm:block">
 							{searchBar}
 						</div>
-						<div className="flex items-center gap-10">
+						<div className="flex items-center gap-2 whitespace-nowrap max-sm:ml-auto">
 							{user ? (
 								<UserDropdown />
 							) : (
@@ -233,7 +233,6 @@ function App() {
 								</Button>
 							)}
 						</div>
-						<div className="block w-full sm:hidden">{searchBar}</div>
 					</nav>
 				</header>
 
