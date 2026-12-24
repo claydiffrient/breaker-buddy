@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useFetcher } from 'react-router'
 import {
 	FIXTURE_NAME_MAX,
+	FIXTURE_WATTS_MAX,
 	ROOM_NAME_MAX,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
@@ -52,7 +53,12 @@ export function FixtureFormDialog({
 	roomNames,
 	trigger,
 }: {
-	fixture?: { id: string; name: string; room: { name: string } | null }
+	fixture?: {
+		id: string
+		name: string
+		watts: number | null
+		room: { name: string } | null
+	}
 	/** Leave both out for a fixture whose breaker isn't known yet */
 	breakerId?: string
 	breakerOptions?: BreakerOption[]
@@ -77,8 +83,8 @@ export function FixtureFormDialog({
 					<DialogDescription>
 						{isEditing
 							? breakerOptions
-								? 'Rename the fixture, change its room or move it to another breaker.'
-								: 'Rename the fixture or change its room.'
+								? 'Change the fixture’s details or move it to another breaker.'
+								: 'Change the fixture’s details.'
 							: 'Name something this breaker powers.'}
 					</DialogDescription>
 				</DialogHeader>
@@ -119,6 +125,18 @@ export function FixtureFormDialog({
 							<option key={name} value={name} />
 						))}
 					</datalist>
+					<Field
+						labelProps={{ children: 'Watts (optional)' }}
+						inputProps={{
+							name: 'watts',
+							type: 'number',
+							min: 1,
+							max: FIXTURE_WATTS_MAX,
+							placeholder: 'From its label, e.g., 1200',
+							defaultValue: fixture?.watts ?? '',
+						}}
+						errors={errors?.fieldErrors.watts}
+					/>
 					{isEditing && breakerOptions ? (
 						<SelectField
 							labelProps={{ children: 'Breaker' }}

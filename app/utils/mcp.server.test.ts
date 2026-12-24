@@ -241,6 +241,59 @@ describe('tools', () => {
 		})
 	})
 
+	test('reports size warnings and a load estimate for a panel', async () => {
+		const { panelId } = await callJson(client, 'create_panel', {
+			name: 'Main panel',
+			floorArea: 1000,
+		})
+		const { panelId: subpanelId } = await callJson(client, 'create_panel', {
+			name: 'Garage',
+			panelAmperage: 100,
+		})
+		const { breakerId } = await callJson(client, 'create_breaker', {
+			panelId,
+			position: 1,
+			amperage: 200,
+			type: 'SUBPANEL_FEEDER',
+			subpanelId,
+		})
+		const { breakerId: chargerBreakerId } = await callJson(
+			client,
+			'create_breaker',
+			{ panelId: subpanelId, position: 1, amperage: 50, type: 'DOUBLE_POLE' },
+		)
+		const { fixtureId } = await callJson(client, 'create_fixture', {
+			breakerId: chargerBreakerId,
+			name: 'EV charger',
+			watts: 9600,
+		})
+		// Partial updates keep the watts and the floor area
+		await callJson(client, 'update_fixture', { fixtureId, name: 'Car charger' })
+		await callJson(client, 'update_panel', { panelId, name: 'House panel' })
+
+		const { panel, warnings, loadEstimate } = await callJson(
+			client,
+			'get_panel',
+			{ panelId },
+		)
+		expect(panel.floorArea).toBe(1000)
+		expect(warnings).toEqual([
+			expect.objectContaining({
+				breakerId,
+				title: '200A feeder on a 100A panel',
+			}),
+		])
+		// 3,000 + 4,500 + 9,600 × 1.25 = 19,500; 10,000 + 40% of 9,500 = 13,800
+		expect(loadEstimate).toMatchObject({ method: 'home', amps: 58 })
+
+		await callJson(client, 'update_fixture', { fixtureId, watts: null })
+		await callJson(client, 'update_panel', { panelId, floorArea: null })
+		expect(await callJson(client, 'get_panel', { panelId })).toMatchObject({
+			panel: { floorArea: null },
+			loadEstimate: null,
+		})
+	})
+
 	test('lists the breakers that serve each room', async () => {
 		const { panelId } = await callJson(client, 'create_panel', {
 			name: 'Main panel',

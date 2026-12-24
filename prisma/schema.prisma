@@ -204,6 +204,8 @@ model Panel {
   layout             String // "Odd | Even" | "Sequential"
   panelAmperage      Int // amps
   defaultBreakerSize Int // amps
+  // Square feet of the home this main panel supplies, for its load estimate
+  floorArea          Int?
 
   // Unguessable token for the read-only public share page (/s/:token).
   // Null when the panel isn't shared; regenerating it revokes old links.
@@ -268,8 +270,10 @@ model Breaker {
 }
 
 model Fixture {
-  id   String @id @default(cuid())
-  name String @default("")
+  id    String @id @default(cuid())
+  name  String @default("")
+  // Rated power from its label, for load estimates. Null when not entered.
+  watts Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

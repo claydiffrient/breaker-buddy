@@ -18,6 +18,10 @@ import {
 	slotElementId,
 	type SlotSelection,
 } from '#app/components/panel-layout.tsx'
+import {
+	LoadEstimatePanel,
+	PanelWarnings,
+} from '#app/components/panel-checks.tsx'
 import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
 import { SharePanelDialog } from '#app/components/share-panel-dialog.tsx'
 import { Button } from '#app/components/ui/button.tsx'
@@ -26,6 +30,7 @@ import { requireUserId } from '#app/utils/auth.server.ts'
 import { type Placement } from '#app/utils/breaker-moves.ts'
 import { occupiedSlots } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
+import { getPanelChecks } from '#app/utils/load-checks.server.ts'
 import { cn } from '#app/utils/misc.tsx'
 import { findSlot, slotKey } from '#app/utils/panel-slots.ts'
 import { type FormResult } from '#app/utils/panel-validation.ts'
@@ -59,6 +64,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 						select: {
 							id: true,
 							name: true,
+							watts: true,
 							room: { select: { id: true, name: true } },
 						},
 					},
@@ -78,15 +84,21 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		await prisma.panel.findMany({
 			where: { ownerId: userId, id: { not: panel.id } },
 			orderBy: { label: 'asc' },
-			select: { id: true, label: true, fedBy: { select: { id: true } } },
+			select: {
+				id: true,
+				label: true,
+				panelAmperage: true,
+				fedBy: { select: { id: true } },
+			},
 		})
-	).map((p) => ({ id: p.id, label: p.label, fedById: p.fedBy?.id ?? null }))
+	).map(({ fedBy, ...option }) => ({ ...option, fedById: fedBy?.id ?? null }))
 
 	const { shareToken, ...rest } = panel
 	return data({
 		panel: rest,
 		shareUrl: shareToken ? getShareUrl(request, shareToken) : null,
 		subpanelOptions,
+		...(await getPanelChecks(userId, panel.id)),
 		...(await getFixtureFormOptions(userId)),
 		username: params.username,
 	})
@@ -157,6 +169,8 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 		subpanelOptions,
 		breakerOptions,
 		roomNames,
+		warnings,
+		loadEstimate,
 		username,
 	} = loaderData
 	const panelsPath = `/users/${username}/panels`
@@ -329,8 +343,26 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						onSelect={handleSelect}
 						onMove={saving ? undefined : move}
 						selectedSlot={selectedKey ?? undefined}
+						warnedBreakerIds={
+							new Set(
+								warnings
+									.filter((warning) => warning.level === 'warning')
+									.map((warning) => warning.breakerId),
+							)
+						}
 					/>
 					<PanelLegend className="mt-3" />
+					<PanelWarnings
+						warnings={warnings}
+						onSelect={(breakerId) => {
+							const breaker = panel.breakers.find((b) => b.id === breakerId)
+							if (breaker) handleSelect({ ...breaker, breaker })
+						}}
+						className="mt-8"
+					/>
+					{loadEstimate ? (
+						<LoadEstimatePanel estimate={loadEstimate} className="mt-8" />
+					) : null}
 				</div>
 			</div>
 
@@ -361,6 +393,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 							selection={selection}
 							panelHref={panelHref}
 							defaultBreakerSize={panel.defaultBreakerSize}
+							panelAmperage={panel.panelAmperage}
 							panel={panel}
 							onMove={saving ? undefined : move}
 							subpanelOptions={subpanelOptions}

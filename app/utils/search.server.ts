@@ -42,7 +42,12 @@ export async function searchPanels(userId: string, query: string) {
 					subpanel: { select: { id: true, label: true } },
 					fixtures: {
 						orderBy: { name: 'asc' },
-						select: { id: true, name: true, room: { select: { name: true } } },
+						select: {
+							id: true,
+							name: true,
+							watts: true,
+							room: { select: { name: true } },
+						},
 					},
 				},
 			},

@@ -88,6 +88,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			select: {
 				id: true,
 				name: true,
+				watts: true,
 				room: { select: { name: true } },
 				breaker: {
 					select: {
