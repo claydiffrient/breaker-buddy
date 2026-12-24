@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { data, Link } from 'react-router'
+import { BreakerTag } from '#app/components/breaker-list.tsx'
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
 import { PanelLayout, PanelLegend } from '#app/components/panel-layout.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
@@ -322,12 +323,10 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 							<li
 								key={breaker.id}
 								id={`breaker-${breaker.id}`}
-								className="target:ring-primary scroll-mt-4 rounded-lg border p-4 target:ring-2"
+								className="target:ring-primary bg-card scroll-mt-4 rounded-lg border p-4 target:ring-2"
 							>
-								<p className="text-muted-foreground text-sm">
-									{slotName(breaker)}
-								</p>
-								<p className="text-lg font-semibold">
+								<BreakerTag breaker={breaker} />
+								<p className="mt-2 text-lg font-semibold">
 									{breaker.label ||
 										(breaker.subpanel
 											? `${breaker.subpanel.label} feeder`

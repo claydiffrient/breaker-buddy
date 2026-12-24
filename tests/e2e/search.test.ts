@@ -45,7 +45,9 @@ test('Users can find a fixture’s breaker from any page', async ({
 	await searchbox.fill('fridge')
 	await page.getByRole('link', { name: /^Fridge/ }).click()
 	await expect(
-		page.getByRole('heading', { name: 'Slot 5 · Kitchen' }),
+		page
+			.getByRole('complementary', { name: 'Selected slot' })
+			.getByRole('heading', { name: 'Kitchen' }),
 	).toBeVisible()
 	await page.goBack()
 	await expect(searchbox).toHaveValue('fridge')

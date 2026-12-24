@@ -1,8 +1,13 @@
-import { data, Link } from 'react-router'
+import { data } from 'react-router'
+import {
+	breakerPath,
+	LinkList,
+	LinkRow,
+} from '#app/components/breaker-list.tsx'
 import { MobileTabBar } from '#app/components/mobile-tab-bar.tsx'
 import { SearchBar } from '#app/components/search-bar.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
-import { breakerProtection, breakerSlotName } from '#app/utils/breaker-rules.ts'
+import { breakerProtection } from '#app/utils/breaker-rules.ts'
 import { cn, useDelayedIsPending } from '#app/utils/misc.tsx'
 import { searchPanels } from '#app/utils/search.server.ts'
 import { useUser } from '#app/utils/user.ts'
@@ -22,7 +27,6 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 		formAction: '/search',
 	})
 	const total = panels.length + breakers.length + fixtures.length
-	const panelPath = (panelId: string) => `/users/${username}/panels/${panelId}`
 
 	return (
 		<div className="container max-w-3xl pt-8 pb-12 sm:pt-12">
@@ -44,49 +48,49 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 			<div className={cn('mt-6 space-y-8', isPending && 'opacity-50')}>
 				<Results title="Fixtures">
 					{fixtures.map(({ id, name, room, breaker }) => (
-						<Result
+						<LinkRow
 							key={id}
-							to={`${panelPath(breaker.panel.id)}/breakers/${breaker.id}`}
+							to={breakerPath(username, breaker.panel.id, breaker)}
 							title={name}
-							details={[
+							details={joinDetails([
 								breaker.label,
 								panelName(breaker.panel),
 								room && `Room: ${room.name}`,
-							]}
+							])}
 							breaker={breaker}
 						/>
 					))}
 				</Results>
 				<Results title="Breakers">
 					{breakers.map((breaker) => (
-						<Result
+						<LinkRow
 							key={breaker.id}
-							to={`${panelPath(breaker.panel.id)}/breakers/${breaker.id}`}
+							to={breakerPath(username, breaker.panel.id, breaker)}
 							title={
 								breaker.label ||
 								(breaker.subpanel
 									? `${breaker.subpanel.label} feeder`
 									: 'Unlabeled')
 							}
-							details={[
+							details={joinDetails([
 								panelName(breaker.panel),
 								breakerProtection(breaker)?.long,
 								breaker.subpanel
 									? `Feeds ${breaker.subpanel.label}`
 									: breaker.fixtures.map((fixture) => fixture.name).join(', '),
 								breaker.notes,
-							]}
+							])}
 							breaker={breaker}
 						/>
 					))}
 				</Results>
 				<Results title="Panels">
 					{panels.map((panel) => (
-						<Result
+						<LinkRow
 							key={panel.id}
-							to={panelPath(panel.id)}
+							to={`/users/${username}/panels/${panel.id}`}
 							title={panel.label}
-							details={[panel.location, panel.notes]}
+							details={joinDetails([panel.location, panel.notes])}
 						/>
 					))}
 				</Results>
@@ -100,6 +104,12 @@ function panelName(panel: { label: string; location: string }) {
 	return panel.location ? `${panel.label} (${panel.location})` : panel.label
 }
 
+function joinDetails(details: Array<string | null | undefined>) {
+	const text = details.filter(Boolean).join(' · ')
+	// Notes can be long
+	return text ? <span className="line-clamp-3">{text}</span> : null
+}
+
 function Results({
 	title,
 	children,
@@ -111,54 +121,8 @@ function Results({
 	return (
 		<section>
 			<h2 className="mb-2 text-lg font-semibold">{title}</h2>
-			<ul className="divide-y rounded-lg border">{children}</ul>
+			<LinkList>{children}</LinkList>
 		</section>
-	)
-}
-
-/** One match, with the breaker to turn off (if there is one) at the end. */
-function Result({
-	to,
-	title,
-	details,
-	breaker,
-}: {
-	to: string
-	title: string
-	details: Array<string | null | undefined>
-	breaker?: {
-		position: number
-		positionEnd: number | null
-		subPosition: string
-		amperage: number
-	}
-}) {
-	return (
-		<li>
-			<Link
-				to={to}
-				className="hover:bg-muted/50 flex items-center justify-between gap-4 px-4 py-3"
-			>
-				<span className="min-w-0 wrap-anywhere">
-					<span className="font-medium">{title}</span>
-					<span className="text-muted-foreground line-clamp-3 text-sm">
-						{details.filter(Boolean).join(' · ')}
-					</span>
-				</span>
-				{breaker ? (
-					<span className="flex shrink-0 items-center gap-2 rounded bg-slate-800 px-3 py-2 text-sm font-semibold text-white">
-						{breakerSlotName(breaker)}
-						<span className="rounded-sm bg-white px-1.5 text-xs leading-5 text-slate-900">
-							{breaker.amperage}A
-						</span>
-					</span>
-				) : (
-					<span aria-hidden className="text-muted-foreground">
-						→
-					</span>
-				)}
-			</Link>
-		</li>
 	)
 }
 
