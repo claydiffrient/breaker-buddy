@@ -74,6 +74,7 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 								breaker.subpanel
 									? `Feeds ${breaker.subpanel.label}`
 									: breaker.fixtures.map((fixture) => fixture.name).join(', '),
+								breaker.notes,
 							]}
 							breaker={breaker}
 						/>
@@ -85,7 +86,7 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 							key={panel.id}
 							to={panelPath(panel.id)}
 							title={panel.label}
-							details={[panel.location]}
+							details={[panel.location, panel.notes]}
 						/>
 					))}
 				</Results>
@@ -140,7 +141,7 @@ function Result({
 			>
 				<span className="min-w-0 wrap-anywhere">
 					<span className="font-medium">{title}</span>
-					<span className="text-muted-foreground block text-sm">
+					<span className="text-muted-foreground line-clamp-3 text-sm">
 						{details.filter(Boolean).join(' · ')}
 					</span>
 				</span>

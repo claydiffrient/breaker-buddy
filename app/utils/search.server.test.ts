@@ -124,6 +124,19 @@ describe('searchPanels', () => {
 		})
 	})
 
+	test('finds panels and breakers by their notes', async () => {
+		await prisma.panel.updateMany({
+			where: { ownerId: userId, label: 'Main' },
+			data: { notes: 'Shutoff outside' },
+		})
+		await prisma.breaker.updateMany({
+			where: { panel: { ownerId: userId }, label: 'Kitchen' },
+			data: { notes: 'Shared neutral' },
+		})
+		expect((await search(userId, 'shutoff')).panels).toEqual(['Main'])
+		expect((await search(userId, 'neutral')).breakers).toEqual(['Kitchen'])
+	})
+
 	test('ignores accented case and curly apostrophes, and has no wildcards', async () => {
 		expect((await search(userId, 'éclair')).fixtures).toHaveLength(1)
 		expect((await search(userId, 'KID’S')).breakers).toEqual(["Kid's room"])

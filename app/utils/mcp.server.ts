@@ -204,7 +204,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Search',
 			description:
-				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. Use this to answer questions like "which breaker is the dishwasher on?".',
+				'Find panels by name, location or notes, breakers by label, notes, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. Use this to answer questions like "which breaker is the dishwasher on?".',
 			inputSchema: {
 				query: z.string().min(1).describe('Text to look for'),
 			},
@@ -217,6 +217,7 @@ export function createMcpServer(userId: string) {
 					id: p.id,
 					name: p.label,
 					location: p.location,
+					notes: p.notes,
 				})),
 				breakers: breakers.map(({ panel, ...breaker }) => ({
 					...formatBreaker(breaker),

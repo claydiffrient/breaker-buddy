@@ -292,6 +292,31 @@ describe('tools', () => {
 		).toEqual({ gfci: false, afci: true, label: 'Bathroom' })
 	})
 
+	test('reads and changes notes, and keeps them when they’re left out', async () => {
+		const { panelId } = await callJson(client, 'create_panel', {
+			name: 'Main panel',
+			notes: 'Shutoff is outside',
+		})
+		const { breakerId } = await callJson(client, 'create_breaker', {
+			panelId,
+			position: 1,
+			amperage: 20,
+			notes: 'Shared neutral with slot 7',
+		})
+		await callJson(client, 'update_panel', { panelId, location: 'Garage' })
+		await callJson(client, 'update_breaker', { breakerId, amperage: 15 })
+
+		let { panel } = await callJson(client, 'get_panel', { panelId })
+		expect(panel).toMatchObject({
+			notes: 'Shutoff is outside',
+			breakers: [{ amperage: 15, notes: 'Shared neutral with slot 7' }],
+		})
+
+		await callJson(client, 'update_breaker', { breakerId, notes: '' })
+		;({ panel } = await callJson(client, 'get_panel', { panelId }))
+		expect(panel.breakers[0].notes).toBe('')
+	})
+
 	test('converts feeders and tandems to single pole by type alone', async () => {
 		const { panelId } = await callJson(client, 'create_panel', {
 			name: 'Main panel',
