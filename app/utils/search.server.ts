@@ -22,7 +22,9 @@ const panelSelect = {
  */
 export async function searchPanels(userId: string, query: string) {
 	const words = normalize(query).split(/\s+/).filter(Boolean)
-	if (words.length === 0) return { panels: [], breakers: [], fixtures: [] }
+	if (words.length === 0) {
+		return { panels: [], breakers: [], fixtures: [], unmapped: [] }
+	}
 
 	const allPanels = await prisma.panel.findMany({
 		where: { ownerId: userId },
@@ -89,7 +91,15 @@ export async function searchPanels(userId: string, query: string) {
 				[breaker.label, breaker.panel.label, breaker.panel.location],
 			),
 		)
-	return { panels, breakers, fixtures }
+	// Fixtures whose breaker isn't known yet
+	const unmapped = (
+		await prisma.fixture.findMany({
+			where: { ownerId: userId, breakerId: null },
+			orderBy: { name: 'asc' },
+			select: { id: true, name: true, room: { select: { name: true } } },
+		})
+	).filter(({ name, room }) => matches([name, room?.name]))
+	return { panels, breakers, fixtures, unmapped }
 }
 
 type Text = string | null | undefined

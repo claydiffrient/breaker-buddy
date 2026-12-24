@@ -26,6 +26,7 @@ import {
 	FixtureNameSchema,
 	FixtureRoomSchema,
 	getBreakerSchema,
+	MapBreakerSchema,
 	NotesSchema,
 	PanelSchema,
 	RoomNameSchema,
@@ -462,15 +463,36 @@ function isUniqueConstraintError(error: unknown) {
 // Fixtures
 
 /** A breaker of the user's that can take fixtures, or the reason it can't. */
-async function findFixtureBreaker(userId: string, breakerId: string) {
+async function findFixtureBreaker(
+	userId: string,
+	breakerId: string,
+	panelId?: string,
+) {
 	const breaker = await prisma.breaker.findFirst({
-		where: { id: breakerId, panel: { ownerId: userId } },
+		where: { id: breakerId, panel: { id: panelId, ownerId: userId } },
 		select: { id: true, type: true },
 	})
 	if (!breaker) return fail('Breaker not found', 404)
 	const error = checkFixtureBreaker(breaker.type)
 	if (error) return fail(error, 400)
 	return ok(breaker)
+}
+
+/**
+ * Where a fixture is: on a breaker, or with no breaker while its circuit isn't
+ * known, when it belongs to the user directly.
+ */
+function fixturePlace(userId: string, breakerId: string | null) {
+	return breakerId
+		? { breakerId, ownerId: null }
+		: { breakerId: null, ownerId: userId }
+}
+
+/** Every fixture of the user's, with or without a breaker. */
+export function ownFixtures(userId: string) {
+	return {
+		OR: [{ breaker: { panel: { ownerId: userId } } }, { ownerId: userId }],
+	}
 }
 
 /**
@@ -508,24 +530,27 @@ export async function getFixtureFormOptions(userId: string) {
 	}
 }
 
+/** Adds a fixture to a breaker, or to none when its circuit isn't known. */
 export async function createFixture(
 	userId: string,
 	{
 		breakerId,
 		name,
 		room,
-	}: { breakerId: string; name: unknown; room?: unknown },
+	}: { breakerId: string | null; name: unknown; room?: unknown },
 ): Promise<ServiceResult<{ id: string }>> {
 	const parsedName = FixtureNameSchema.safeParse(name)
 	if (!parsedName.success) return invalidField('name', parsedName.error)
 	const parsedRoom = FixtureRoomSchema.safeParse(room)
 	if (!parsedRoom.success) return invalidField('room', parsedRoom.error)
-	const breaker = await findFixtureBreaker(userId, breakerId)
-	if (!breaker.ok) return breaker
+	if (breakerId !== null) {
+		const breaker = await findFixtureBreaker(userId, breakerId)
+		if (!breaker.ok) return breaker
+	}
 	const fixture = await prisma.fixture.create({
 		data: {
 			name: parsedName.data,
-			breakerId: breaker.value.id,
+			...fixturePlace(userId, breakerId),
 			roomId: await resolveRoomId(userId, parsedRoom.data),
 		},
 		select: { id: true },
@@ -534,7 +559,8 @@ export async function createFixture(
 }
 
 /**
- * Renames a fixture and/or moves it to another of the user's breakers. `room`
+ * Renames a fixture and/or moves it to another of the user's breakers, or to
+ * no breaker when `breakerId` is null. `room`
  * is a room's name: a new name creates the room, blank takes the fixture out of
  * its room, and leaving it out keeps the room as it is. Pass
  * `onBreakerId` to only change a fixture that's on that breaker.
@@ -551,7 +577,7 @@ export async function updateFixture(
 		fixtureId: string
 		name: unknown
 		room?: unknown
-		breakerId: string
+		breakerId: string | null
 		onBreakerId?: string
 	},
 ): Promise<ServiceResult> {
@@ -559,8 +585,10 @@ export async function updateFixture(
 	if (!parsedName.success) return invalidField('name', parsedName.error)
 	const parsedRoom = FixtureRoomSchema.safeParse(room)
 	if (!parsedRoom.success) return invalidField('room', parsedRoom.error)
-	const target = await findFixtureBreaker(userId, breakerId)
-	if (!target.ok) return target
+	if (breakerId !== null) {
+		const target = await findFixtureBreaker(userId, breakerId)
+		if (!target.ok) return target
+	}
 	// Checked first so a bad fixture id doesn't leave a new, empty room behind
 	const fixture = await prisma.fixture.findFirst({
 		where: fixtureScope(userId, fixtureId, onBreakerId),
@@ -571,7 +599,7 @@ export async function updateFixture(
 		where: fixtureScope(userId, fixtureId, onBreakerId),
 		data: {
 			name: parsedName.data,
-			breakerId: target.value.id,
+			...fixturePlace(userId, breakerId),
 			roomId: await resolveRoomId(userId, parsedRoom.data),
 		},
 	})
@@ -593,11 +621,64 @@ export async function deleteFixture(
 function fixtureScope(userId: string, fixtureId: string, onBreakerId?: string) {
 	return {
 		id: fixtureId,
-		breaker: {
-			panel: { ownerId: userId },
-			...(onBreakerId ? { id: onBreakerId } : {}),
-		},
+		...ownFixtures(userId),
+		...(onBreakerId ? { breakerId: onBreakerId } : {}),
 	}
+}
+
+// Circuit mapping
+
+/**
+ * Records what one breaker powers, as found by switching it off: ticked
+ * fixtures move to it from wherever they were, ones that were on it and aren't
+ * ticked go back to having no breaker, and newly found ones are added.
+ */
+export async function mapBreaker(
+	userId: string,
+	{
+		panelId,
+		breakerId,
+		...input
+	}: { panelId: string; breakerId: string } & Record<
+		keyof z.input<typeof MapBreakerSchema>,
+		unknown
+	>,
+): Promise<ServiceResult> {
+	const parsed = MapBreakerSchema.safeParse(input)
+	if (!parsed.success) return invalid(parsed.error)
+	const { label, fixtureIds, previousFixtureIds, newFixtures } = parsed.data
+
+	const breaker = await findFixtureBreaker(userId, breakerId, panelId)
+	if (!breaker.ok) return breaker
+
+	// One at a time, so two new fixtures can share a new room
+	const created = []
+	for (const { name, room } of newFixtures) {
+		created.push({
+			name,
+			...fixturePlace(userId, breakerId),
+			roomId: await resolveRoomId(userId, room),
+		})
+	}
+	await prisma.$transaction([
+		prisma.fixture.updateMany({
+			where: {
+				id: { in: previousFixtureIds, notIn: fixtureIds },
+				breakerId,
+			},
+			data: fixturePlace(userId, null),
+		}),
+		prisma.fixture.updateMany({
+			where: { id: { in: fixtureIds }, ...ownFixtures(userId) },
+			data: fixturePlace(userId, breakerId),
+		}),
+		prisma.fixture.createMany({ data: created }),
+		prisma.breaker.update({
+			where: { id: breakerId },
+			data: { label, mappedAt: new Date() },
+		}),
+	])
+	return ok(null)
 }
 
 export function invalidField(field: string, error: z.ZodError): ServiceFailure {
@@ -709,7 +790,7 @@ export async function assignFixturesToRoom(
 	})
 	if (!room) return fail('Room not found', 404)
 	const { count } = await prisma.fixture.updateMany({
-		where: { id: { in: fixtureIds }, breaker: { panel: { ownerId: userId } } },
+		where: { id: { in: fixtureIds }, ...ownFixtures(userId) },
 		data: { roomId: room.id },
 	})
 	if (count === 0) return fail('Fixture not found', 404)

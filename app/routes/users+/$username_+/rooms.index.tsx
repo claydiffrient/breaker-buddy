@@ -6,7 +6,11 @@ import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
-import { createRoom, failureData } from '#app/utils/panels.server.ts'
+import {
+	createRoom,
+	failureData,
+	ownFixtures,
+} from '#app/utils/panels.server.ts'
 import { type Route } from './+types/rooms.index.ts'
 
 async function requireOwner(
@@ -35,7 +39,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			},
 		}),
 		prisma.fixture.count({
-			where: { roomId: null, breaker: { panel: { ownerId: userId } } },
+			where: { roomId: null, ...ownFixtures(userId) },
 		}),
 	])
 	return data({
@@ -43,7 +47,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			id: room.id,
 			name: room.name,
 			fixtureCount: room.fixtures.length,
-			breakerCount: new Set(room.fixtures.map((f) => f.breakerId)).size,
+			breakerCount: new Set(room.fixtures.flatMap((f) => f.breakerId ?? []))
+				.size,
 		})),
 		unassignedCount,
 		username: params.username,

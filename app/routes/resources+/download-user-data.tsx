@@ -55,6 +55,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 				},
 			},
 			rooms: { orderBy: { name: 'asc' } },
+			unmappedFixtures: { orderBy: { name: 'asc' } },
 			password: false, // <-- intentionally omit password
 			sessions: true,
 			roles: true,

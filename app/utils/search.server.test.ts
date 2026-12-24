@@ -161,8 +161,20 @@ describe('searchPanels', () => {
 		expect((await search(userId, 'nursery disposal')).fixtures).toEqual([])
 	})
 
+	test('finds a fixture whose breaker isn’t known yet, for its owner', async () => {
+		await prisma.fixture.create({
+			data: { name: 'Sump pump', ownerId: userId },
+		})
+		const { fixtures, unmapped } = await searchPanels(userId, 'sump')
+		expect(fixtures).toEqual([])
+		expect(unmapped).toMatchObject([{ name: 'Sump pump' }])
+		expect((await searchPanels(await insertUser(), 'sump')).unmapped).toEqual(
+			[],
+		)
+	})
+
 	test('finds nothing for blank text or in another user’s panels', async () => {
-		const nothing = { panels: [], breakers: [], fixtures: [] }
+		const nothing = { panels: [], breakers: [], fixtures: [], unmapped: [] }
 		expect(await searchPanels(userId, '  ')).toEqual(nothing)
 		expect(await searchPanels(await insertUser(), 'disposal')).toEqual(nothing)
 	})

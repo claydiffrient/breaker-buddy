@@ -446,6 +446,7 @@ describe('tools', () => {
 			panels: [],
 			breakers: [],
 			fixtures: [],
+			fixturesWithoutBreaker: [],
 		})
 
 		const attempts = [
