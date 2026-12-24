@@ -170,7 +170,12 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 							</p>
 						) : null}
 					</div>
-					<div className="flex gap-2">
+					<div className="flex flex-wrap gap-2">
+						<Button asChild variant="outline" size="sm">
+							<Link to={`${panelsPath}/${panel.id}/directory`}>
+								<Icon name="file-text">Print directory</Icon>
+							</Link>
+						</Button>
 						<SharePanelDialog
 							panel={{ id: panel.id, label: panel.label }}
 							shareUrl={shareUrl}
