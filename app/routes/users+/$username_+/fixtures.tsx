@@ -30,7 +30,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 					subPosition: true,
 					fixtures: {
 						orderBy: { name: 'asc' },
-						select: { id: true, name: true },
+						select: {
+							id: true,
+							name: true,
+							room: { select: { name: true } },
+						},
 					},
 				},
 			},
@@ -71,6 +75,7 @@ export default function FixturesRoute({ loaderData }: Route.ComponentProps) {
 													<span className="text-muted-foreground block text-sm">
 														{breakerSlotName(breaker)}
 														{breaker.label ? ` · ${breaker.label}` : ''}
+														{fixture.room ? ` · ${fixture.room.name}` : ''}
 													</span>
 												</span>
 												<span aria-hidden className="text-muted-foreground">

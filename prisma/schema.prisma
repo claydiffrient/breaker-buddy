@@ -28,6 +28,7 @@ model User {
   password    Password?
   notes       Note[]
   panels      Panel[]
+  rooms       Room[]
   roles       Role[]
   sessions    Session[]
   connections Connection[]
@@ -270,8 +271,30 @@ model Fixture {
   breaker   Breaker @relation(fields: [breakerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   breakerId String
 
-  // non-unique foreign key
+  // Where the fixture is. Always one of the panel owner's own rooms.
+  room   Room?   @relation(fields: [roomId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  roomId String?
+
+  // non-unique foreign keys
   @@index([breakerId])
+  @@index([roomId])
+}
+
+// A room of the user's home. Rooms belong to the user rather than to a panel,
+// because one room is often served by breakers in several panels.
+model Room {
+  id   String @id @default(cuid())
+  name String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  ownerId String
+
+  fixtures Fixture[]
+
+  @@unique([ownerId, name])
 }
 
 // Personal API token for the MCP endpoint. Only a SHA-256 hash of the token
