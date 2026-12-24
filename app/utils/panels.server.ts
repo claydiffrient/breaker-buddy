@@ -29,11 +29,13 @@ import {
 	MapBreakerSchema,
 	NotesSchema,
 	PanelSchema,
+	QuickFillSchema,
 	RoomNameSchema,
 	type FieldErrors,
 	type FormResult,
 } from './panel-validation.ts'
 import { deletePhotoFiles } from './photo-storage.server.ts'
+import { isSpareLabel } from './quick-fill.ts'
 import { generateShareToken } from './share.server.ts'
 
 export type ServiceFailure = {
@@ -400,6 +402,129 @@ export async function changeBreaker(
 		}
 		throw error
 	}
+}
+
+/**
+ * Adds and changes many breakers in one of the user's panels at once. Either
+ * every line is saved or none is; `fieldErrors` then has the lines to fix, by
+ * their `key`. Existing breakers keep their type, slot and fixtures.
+ */
+export async function fillPanel(
+	userId: string,
+	panelId: string,
+	input: unknown,
+): Promise<ServiceResult<{ added: number; changed: number }>> {
+	const panel = await prisma.panel.findFirst({
+		where: { id: panelId, ownerId: userId },
+		select: {
+			id: true,
+			breakerCount: true,
+			layout: true,
+			breakers: {
+				select: {
+					id: true,
+					label: true,
+					type: true,
+					position: true,
+					positionEnd: true,
+					subPosition: true,
+				},
+			},
+		},
+	})
+	if (!panel) return fail('Panel not found', 404)
+
+	const submission = QuickFillSchema.safeParse(input)
+	if (!submission.success) return invalid(submission.error)
+
+	const updates = submission.data.lines.flatMap(({ breakerId, ...line }) =>
+		breakerId ? [{ ...line, breakerId }] : [],
+	)
+	const additions = submission.data.lines
+		.filter((line) => !line.breakerId)
+		.map((line) => ({
+			...line,
+			positionEnd: isTwoPole(line.type)
+				? secondPoleSlot(line.position, panel.layout)
+				: null,
+		}))
+
+	const fieldErrors: FieldErrors = {}
+	const existing = new Map(panel.breakers.map((b) => [b.id, b]))
+	for (const line of updates) {
+		// Only this panel's breakers are in the map, so one from another panel
+		// can't be changed
+		if (!existing.has(line.breakerId)) {
+			fieldErrors[line.key] = ['This breaker was removed; reload the page']
+		}
+	}
+	for (const line of additions) {
+		const error =
+			line.type === 'SUBPANEL_FEEDER'
+				? 'Add subpanel feeders from the panel page'
+				: checkPlacement({
+						breaker: line,
+						others: [
+							...panel.breakers,
+							...additions.filter((other) => other !== line),
+						],
+						breakerCount: panel.breakerCount,
+					})
+		if (error) fieldErrors[line.key] = [error]
+	}
+	if (Object.keys(fieldErrors).length > 0) {
+		return { ok: false, status: 409, fieldErrors, formErrors: [] }
+	}
+
+	try {
+		await prisma.$transaction([
+			...updates.map((line) => {
+				const before = existing.get(line.breakerId)?.label ?? null
+				return prisma.breaker.update({
+					where: { id: line.breakerId, panelId: panel.id },
+					data: {
+						label: line.label,
+						amperage: line.amperage,
+						gfci: line.gfci,
+						afci: line.afci,
+						// Naming a circuit puts it in use, and calling it a spare takes it
+						// out. Any other edit leaves that as it was.
+						isOccupied:
+							!line.label || line.label === before
+								? undefined
+								: isSpareLabel(line.label)
+									? false
+									: !before || isSpareLabel(before)
+										? true
+										: undefined,
+					},
+				})
+			}),
+			...additions.map((line) =>
+				prisma.breaker.create({
+					data: {
+						panelId: panel.id,
+						position: line.position,
+						positionEnd: line.positionEnd,
+						subPosition: line.subPosition,
+						type: line.type,
+						poles: isTwoPole(line.type) ? 2 : 1,
+						label: line.label,
+						amperage: line.amperage,
+						gfci: line.gfci,
+						afci: line.afci,
+						isOccupied: !isSpareLabel(line.label),
+					},
+				}),
+			),
+		])
+	} catch (error) {
+		if (isUniqueConstraintError(error)) {
+			return fail('One of those slots was just taken; reload the page', 409)
+		}
+		throw error
+	}
+	return ok({ added: additions.length, changed: updates.length })
 }
 
 async function checkFeederForOwner({

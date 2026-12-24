@@ -241,6 +241,11 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						</div>
 						<div className="flex flex-wrap gap-2">
 							<Button asChild variant="outline" size="sm">
+								<Link to={`${panelHref}/fill`}>
+									<Icon name="pencil-2">Quick fill</Icon>
+								</Link>
+							</Button>
+							<Button asChild variant="outline" size="sm">
 								<Link to={`${panelHref}/map`}>
 									<Icon name="lightning-bolt">Map circuits</Icon>
 								</Link>
@@ -343,9 +348,17 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						/>
 					) : (
 						<p className="text-muted-foreground p-6 text-sm">
-							{panel.breakers.length === 0
-								? 'Pick a slot to add this panel’s first breaker.'
-								: 'Pick a breaker to see what it powers and edit it, or an empty slot to add one.'}
+							{panel.breakers.length === 0 ? (
+								<>
+									Pick a slot to add this panel’s first breaker, or{' '}
+									<Link to={`${panelHref}/fill`} className="underline">
+										fill in the whole panel
+									</Link>
+									.
+								</>
+							) : (
+								'Pick a breaker to see what it powers and edit it, or an empty slot to add one.'
+							)}
 						</p>
 					)}
 				</div>
