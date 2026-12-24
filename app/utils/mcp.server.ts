@@ -34,6 +34,7 @@ import {
 	deleteFixture,
 	deletePanel,
 	failureMessage,
+	moveBreaker,
 	ownFixtures,
 	updateFixture,
 	updatePanel,
@@ -453,7 +454,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Update breaker',
 			description:
-				'Change a breaker. Only the fields you pass change, except that changing the type clears a tandem half or feeder link the new type can’t have. A breaker can’t move to another slot: delete it and create a new one instead.',
+				'Change a breaker. Only the fields you pass change, except that changing the type clears a tandem half or feeder link the new type can’t have. Use move_breaker to change its slot.',
 			inputSchema: {
 				breakerId: z.string().describe('The breaker’s id'),
 				...partial(breakerFields),
@@ -494,6 +495,36 @@ export function createMcpServer(userId: string) {
 				() => ({ updated: true }),
 			)
 		},
+	)
+
+	server.registerTool(
+		'move_breaker',
+		{
+			title: 'Move breaker',
+			description:
+				'Move a breaker to another slot in its panel, keeping its fixtures. If the slot is filled, the breakers swap places. Both halves of a tandem move together; to swap the halves, pass their own slot with the other half. Double-pole breakers and subpanel feeders need two slots, so they can displace two breakers. Returns the new slot of every breaker that moved.',
+			inputSchema: {
+				breakerId: z.string().describe('The breaker’s id'),
+				position: z
+					.number()
+					.int()
+					.describe(
+						'Slot to move to, from 1 to the panel’s breaker count. For a double-pole breaker, its first slot',
+					),
+				subPosition: z
+					.enum(['A', 'B'])
+					.optional()
+					.describe('Only to swap the halves of a tandem within its slot'),
+			},
+			annotations: { ...WRITE, idempotentHint: false },
+		},
+		async (input) =>
+			result(await moveBreaker(userId, input), ({ placements }) => ({
+				moved: placements.map(({ id, ...place }) => ({
+					breakerId: id,
+					slot: breakerSlotName(place),
+				})),
+			})),
 	)
 
 	server.registerTool(

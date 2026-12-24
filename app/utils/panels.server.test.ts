@@ -7,6 +7,8 @@ import {
 	createFixture,
 	createRoom,
 	deleteRoom,
+	moveBreaker,
+	placeBreakers,
 	fillPanel,
 	mapBreaker,
 	renameRoom,
@@ -124,6 +126,139 @@ describe('changing a tandem half’s type', () => {
 			'TANDEM_VERTICAL',
 			'TANDEM_VERTICAL',
 		])
+	})
+})
+
+describe('moving breakers', () => {
+	async function createPanelToRearrange() {
+		const user = await prisma.user.create({
+			data: { ...createUser(), roles: { connect: { name: 'user' } } },
+			select: { id: true },
+		})
+		const panel = await prisma.panel.create({
+			data: {
+				...createPanel(),
+				breakerCount: 12,
+				ownerId: user.id,
+				breakers: {
+					create: [
+						{
+							label: 'Dryer',
+							type: 'DOUBLE_POLE',
+							poles: 2,
+							position: 1,
+							positionEnd: 3,
+							amperage: 30,
+							fixtures: { create: { name: 'Dryer' } },
+						},
+						{ label: 'Hall', position: 5, amperage: 15 },
+						{
+							label: 'Bath',
+							position: 7,
+							amperage: 20,
+							fixtures: { create: { name: 'Fan' } },
+						},
+					],
+				},
+			},
+			select: { id: true, breakers: { orderBy: { position: 'asc' } } },
+		})
+		const slots = () =>
+			prisma.breaker.findMany({
+				where: { panelId: panel.id },
+				orderBy: { position: 'asc' },
+				select: {
+					id: true,
+					label: true,
+					position: true,
+					positionEnd: true,
+					fixtures: { select: { name: true } },
+				},
+			})
+		const [dryer, hall, bath] = panel.breakers.map((b) => b.id)
+		return {
+			user,
+			panel,
+			dryer: dryer!,
+			hall: hall!,
+			bath: bath!,
+			slots,
+		}
+	}
+
+	test('swaps breakers and keeps their ids and fixtures', async () => {
+		const { user, dryer, hall, bath, slots } = await createPanelToRearrange()
+		expect(
+			await moveBreaker(user.id, { breakerId: dryer, position: 5 }),
+		).toMatchObject({ ok: true })
+		expect(await slots()).toEqual([
+			{
+				id: hall,
+				label: 'Hall',
+				position: 1,
+				positionEnd: null,
+				fixtures: [],
+			},
+			{
+				id: bath,
+				label: 'Bath',
+				position: 3,
+				positionEnd: null,
+				fixtures: [{ name: 'Fan' }],
+			},
+			{
+				id: dryer,
+				label: 'Dryer',
+				position: 5,
+				positionEnd: 7,
+				fixtures: [{ name: 'Dryer' }],
+			},
+		])
+	})
+
+	test('changes nothing when places overlap or don’t parse', async () => {
+		const { user, panel, dryer, hall, slots } = await createPanelToRearrange()
+		const before = await slots()
+		const place = (id: string, position: number) => ({
+			id,
+			position,
+			positionEnd: null,
+			subPosition: '',
+		})
+		// Bath is still in slot 7
+		expect(
+			await placeBreakers(user.id, panel.id, [place(hall, 7)]),
+		).toMatchObject({ ok: false, status: 409 })
+		// A 2-pole breaker can't lose its second slot
+		expect(
+			await placeBreakers(user.id, panel.id, [place(dryer, 9)]),
+		).toMatchObject({ ok: false, status: 409 })
+		for (const input of [null, [], [place(hall, 9), place(hall, 10)]]) {
+			expect(await placeBreakers(user.id, panel.id, input)).toMatchObject({
+				ok: false,
+				status: 400,
+			})
+		}
+		expect(await slots()).toEqual(before)
+	})
+
+	test('only reaches the owner’s panels, and one panel at a time', async () => {
+		const mine = await createPanelToRearrange()
+		const theirs = await createPanelToRearrange()
+		const before = await theirs.slots()
+		const placements = [
+			{ id: theirs.hall, position: 9, positionEnd: null, subPosition: '' },
+		]
+		expect(
+			await moveBreaker(mine.user.id, { breakerId: theirs.hall, position: 9 }),
+		).toMatchObject({ ok: false, status: 404 })
+		expect(
+			await placeBreakers(mine.user.id, theirs.panel.id, placements),
+		).toMatchObject({ ok: false, status: 404 })
+		expect(
+			await placeBreakers(mine.user.id, mine.panel.id, placements),
+		).toMatchObject({ ok: false, status: 409 })
+		expect(await theirs.slots()).toEqual(before)
 	})
 })
 

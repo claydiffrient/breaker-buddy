@@ -9,6 +9,12 @@
 import { data } from 'react-router'
 import { z } from 'zod'
 import {
+	checkPlacements,
+	planMove,
+	type MovePlan,
+	type Placement,
+} from './breaker-moves.ts'
+import {
 	breakerSlotName,
 	checkFeeder,
 	checkFixtureBreaker,
@@ -30,6 +36,7 @@ import {
 	MapBreakerSchema,
 	NotesSchema,
 	PanelSchema,
+	PlacementsSchema,
 	QuickFillSchema,
 	RoomNameSchema,
 	type FieldErrors,
@@ -527,6 +534,91 @@ export async function fillPanel(
 	}
 	return ok({ added: additions.length, changed: updates.length })
 }
+
+/**
+ * Moves a breaker to another slot of its panel, with its fixtures. Whatever is
+ * in that slot swaps with it; see `planMove`.
+ */
+export async function moveBreaker(
+	userId: string,
+	{
+		breakerId,
+		...target
+	}: { breakerId: string; position: number; subPosition?: string },
+): Promise<ServiceResult<Extract<MovePlan, { ok: true }>>> {
+	const breaker = await prisma.breaker.findFirst({
+		where: { id: breakerId, panel: { ownerId: userId } },
+		select: {
+			panel: {
+				select: {
+					id: true,
+					breakerCount: true,
+					layout: true,
+					breakers: { select: placementSelect },
+				},
+			},
+		},
+	})
+	if (!breaker) return fail('Breaker not found', 404)
+	const plan = planMove(breaker.panel, breakerId, target)
+	if (!plan.ok) return fail(plan.reason, 409)
+	const result = await placeBreakers(userId, breaker.panel.id, plan.placements)
+	return result.ok ? ok(plan) : result
+}
+
+/**
+ * Puts breakers in the exact places given, all at once, so breakers can swap.
+ * The panel page sends the result of the move it previewed; if the panel has
+ * changed since and that no longer fits, nothing moves.
+ */
+export async function placeBreakers(
+	userId: string,
+	panelId: string,
+	input: unknown,
+): Promise<ServiceResult> {
+	const submission = PlacementsSchema.safeParse(input)
+	if (!submission.success) return invalid(submission.error)
+	const placements: Placement[] = submission.data
+
+	try {
+		return await prisma.$transaction(async (tx) => {
+			const panel = await tx.panel.findFirst({
+				where: { id: panelId, ownerId: userId },
+				select: { breakerCount: true, breakers: { select: placementSelect } },
+			})
+			if (!panel) return fail('Panel not found', 404)
+			const error = checkPlacements(panel, placements)
+			if (error) return fail(error, 409)
+
+			// Out of the way first: two breakers can't share a slot even for a
+			// moment, because of the unique index
+			for (const [index, { id }] of placements.entries()) {
+				await tx.breaker.update({
+					where: { id },
+					data: { position: -1 - index },
+				})
+			}
+			for (const { id, ...place } of placements) {
+				await tx.breaker.update({ where: { id }, data: place })
+			}
+			return ok(null)
+		})
+	} catch (error) {
+		if (isUniqueConstraintError(error)) {
+			return fail('That slot was just taken; refresh and try again', 409)
+		}
+		throw error
+	}
+}
+
+const placementSelect = {
+	id: true,
+	type: true,
+	position: true,
+	positionEnd: true,
+	subPosition: true,
+	label: true,
+} as const
 
 async function checkFeederForOwner({
 	userId,

@@ -46,6 +46,7 @@ server.
 | `delete_panel`   | Delete an empty panel                                                                                                |
 | `create_breaker` | Add a breaker at a slot (any type, including tandems and feeders)                                                    |
 | `update_breaker` | Change a breaker; only the fields passed change                                                                      |
+| `move_breaker`   | Move a breaker to another slot, or swap it with the one there                                                        |
 | `delete_breaker` | Remove a breaker and its fixtures                                                                                    |
 | `create_fixture` | Add a fixture to a breaker, optionally with a room and watts                                                         |
 | `update_fixture` | Change a fixture's name, room, watts or breaker                                                                      |

@@ -1,3 +1,4 @@
+import { type MovePlan } from '#app/utils/breaker-moves.ts'
 import {
 	breakerProtection,
 	isInUse,
@@ -10,6 +11,7 @@ import {
 	slotPlace,
 	type SlotSelection as PanelSlotSelection,
 } from '#app/utils/panel-slots.ts'
+import { useBreakerDrag } from './breaker-drag.tsx'
 
 export interface Breaker {
 	id: string
@@ -47,6 +49,8 @@ interface PanelLayoutProps {
 	panel: Panel
 	/** Leave out for a read-only layout whose slots aren't buttons */
 	onSelect?: (selection: SlotSelection) => void
+	/** Lets breakers be dragged to other slots; called with the finished move */
+	onMove?: (plan: Extract<MovePlan<Breaker>, { ok: true }>) => void
 	/** The key (see `slotKey`) of the slot that is open for editing */
 	selectedSlot?: string
 	/** Read-only layouts: where a breaker's slot links to, e.g. its details */
@@ -84,11 +88,16 @@ function describe(breaker: Breaker | undefined, warned: boolean) {
 export function PanelLayout({
 	panel,
 	onSelect,
+	onMove,
 	selectedSlot,
 	getBreakerHref,
 	warnedBreakerIds,
 	className,
 }: PanelLayoutProps) {
+	const { containerProps, slotClassName, ghost } = useBreakerDrag({
+		panel,
+		onMove,
+	})
 	const sequential = panel.layout === 'Sequential'
 	// Slots of a horizontal panel run across it, as tall, upright breakers
 	const upright = panel.orientation === 'horizontal'
@@ -147,6 +156,7 @@ export function PanelLayout({
 				'ring-ring ring-offset-panel ring-4 ring-offset-2',
 			className,
 			breaker && stripeColor(breaker) && !upright && 'pl-3 sm:pl-4',
+			slotClassName(key, breaker, selection.position),
 		)
 		if (onSelect) {
 			return (
@@ -154,6 +164,8 @@ export function PanelLayout({
 					key={key}
 					id={slotElementId(key)}
 					type="button"
+					data-panel-slot={key}
+					data-breaker={breaker?.id}
 					aria-label={`${name}: ${description}`}
 					aria-pressed={selectedSlot === key}
 					title={breaker?.label ?? undefined}
@@ -364,7 +376,10 @@ export function PanelLayout({
 			)}
 		>
 			{/* Narrow screens scroll a horizontal panel rather than squeeze it */}
-			<div className={cn('p-2.5 sm:p-4', upright && 'overflow-x-auto')}>
+			<div
+				{...containerProps}
+				className={cn('p-2.5 sm:p-4', upright && 'overflow-x-auto')}
+			>
 				<div
 					className={cn(
 						'grid',
@@ -404,6 +419,7 @@ export function PanelLayout({
 					})}
 				</div>
 			</div>
+			{ghost}
 		</div>
 	)
 }

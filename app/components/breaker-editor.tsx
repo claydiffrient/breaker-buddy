@@ -25,6 +25,7 @@ import {
 	FixtureFormDialog,
 } from './fixture-dialogs.tsx'
 import { ErrorList, Field, SelectField, TextareaField } from './forms.tsx'
+import { MoveBreakerDialog, type ReadyPlan } from './move-breaker.tsx'
 import { PanelPhotos } from './panel-photos.tsx'
 import { type Breaker, slotElementId } from './panel-layout.tsx'
 import { BreakerWarnings } from './panel-checks.tsx'
@@ -62,15 +63,26 @@ export type EditableBreaker = Omit<Breaker, 'fixtures'> & {
 	}>
 }
 
+/** Location state that says which pane, by `paneKey`, a page shows */
+export type PaneState = { pane?: string } | null
+
 interface BreakerEditorProps {
+	/** This pane's own React key */
+	paneKey: string
 	selection: SlotSelection<EditableBreaker>
 	/** The panel page, which breakers are saved to */
 	panelHref: string
 	defaultBreakerSize: number
 	/** The panel's rating, which breaker sizes are checked against */
 	panelAmperage: number
-	/** The panel's slot numbering, which decides a 2-pole's second slot */
-	panelLayout: string
+	/** The breakers and slots a breaker can move among, and their numbering */
+	panel: {
+		breakers: readonly EditableBreaker[]
+		breakerCount: number
+		layout: string
+	}
+	/** Moves the breaker to another slot; left out while a move is saving */
+	onMove?: (plan: ReadyPlan) => void
 	subpanelOptions: SubpanelOption[]
 	/** Breakers a fixture can be moved to */
 	breakerOptions: BreakerOption[]
@@ -95,17 +107,22 @@ const SAVED_MESSAGES: Record<string, string> = {
 /**
  * Edits what is in one slot, beside the panel drawing. An empty slot shows the
  * form to add a breaker; once added, the same slot shows that breaker. Give it
- * a `key` per slot.
+ * a `key` per slot, kept when its breaker moves.
  */
 export function BreakerEditor({
 	selection,
+	paneKey,
 	focusOnOpen,
 	onClose,
 	...props
 }: BreakerEditorProps) {
 	const { breaker } = selection
 	const fetcher = useFetcher<FormResult>()
-	const [dirty, setDirty] = useState(false)
+	// What the unsaved changes are to: they're gone if another breaker is moved
+	// into this slot, but stay if this breaker moves
+	const editing = breaker?.id ?? 'new'
+	const [dirtyId, setDirtyId] = useState<string | null>(null)
+	const dirty = dirtyId === editing
 	const [lastIntent, setLastIntent] = useState<string | null>(null)
 	// What to focus the next time the form mounts, as a selector
 	const focusNext = useRef(focusOnOpen ? 'input[name="label"]' : null)
@@ -141,6 +158,8 @@ export function BreakerEditor({
 		({ currentLocation, nextLocation }) =>
 			unsaved &&
 			currentLocation.key !== nextLocation.key &&
+			// Following a breaker to its new slot keeps this pane, and its form
+			(nextLocation.state as PaneState)?.pane !== paneKey &&
 			!window.confirm('Leave without saving your changes to this breaker?'),
 	)
 
@@ -155,7 +174,7 @@ export function BreakerEditor({
 	return (
 		<div
 			// A slot that gains or loses its breaker gets a fresh form
-			key={breaker?.id ?? 'new'}
+			key={editing}
 			ref={focusOnMount}
 			className="p-5 lg:p-6"
 		>
@@ -164,9 +183,9 @@ export function BreakerEditor({
 				selection={selection}
 				fetcher={fetcher}
 				onClose={onClose}
-				onChange={() => setDirty(true)}
+				onChange={() => setDirtyId(editing)}
 				onSubmit={(intent) => {
-					setDirty(false)
+					setDirtyId(null)
 					setLastIntent(intent)
 					focusNext.current = intent === 'create' ? 'input[name="name"]' : 'h2'
 				}}
@@ -183,7 +202,8 @@ function EditorBody({
 	panelHref,
 	defaultBreakerSize,
 	panelAmperage,
-	panelLayout,
+	panel,
+	onMove,
 	subpanelOptions,
 	breakerOptions,
 	roomNames,
@@ -191,7 +211,7 @@ function EditorBody({
 	onChange,
 	onSubmit,
 	onClose,
-}: Omit<BreakerEditorProps, 'focusOnOpen'> & {
+}: Omit<BreakerEditorProps, 'focusOnOpen' | 'paneKey'> & {
 	fetcher: ReturnType<typeof useFetcher<FormResult>>
 	onChange: () => void
 	onSubmit: (intent: string) => void
@@ -217,7 +237,7 @@ function EditorBody({
 		: breakerSlotName({
 				position,
 				positionEnd: isTwoPole(type)
-					? secondPoleSlot(position, panelLayout)
+					? secondPoleSlot(position, panel.layout)
 					: null,
 				subPosition: selection.subPosition,
 			})
@@ -352,8 +372,9 @@ function EditorBody({
 
 				{isTandem(type) && !addingTandemHalf ? (
 					<SelectField
-						// Remount so the default follows a type change
-						key={`half-${type}`}
+						// Remount so the default follows a type change, or a swap of the
+						// two halves
+						key={`half-${type}-${breaker?.subPosition}`}
 						labelProps={{ children: 'Tandem half' }}
 						selectProps={{
 							name: 'subPosition',
@@ -470,7 +491,13 @@ function EditorBody({
 			) : null}
 
 			{breaker ? (
-				<div className="mt-6 border-t pt-4">
+				<div className="mt-6 flex flex-wrap gap-2 border-t pt-4">
+					<MoveBreakerDialog
+						breaker={breaker}
+						panel={panel}
+						disabled={!onMove || fetcher.state !== 'idle'}
+						onMove={(plan) => onMove?.(plan)}
+					/>
 					<Dialog>
 						<DialogTrigger asChild>
 							<Button
