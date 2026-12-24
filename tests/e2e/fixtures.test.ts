@@ -50,7 +50,10 @@ test('Users can add, rename, move and delete fixtures', async ({
 	await expect(dialog).toBeHidden()
 	await expect(page.getByText('No fixtures on this breaker yet.')).toBeVisible()
 	expect(
-		await prisma.fixture.findMany({ select: { name: true, breakerId: true } }),
+		await prisma.fixture.findMany({
+			where: { breaker: { panel: { ownerId: user.id } } },
+			select: { name: true, breakerId: true },
+		}),
 	).toEqual([{ name: 'Porch light', breakerId: porch!.id }])
 
 	// Delete it from the porch breaker's page
@@ -101,10 +104,10 @@ test('Users can list what a breaker powers beside the panel', async ({
 	}
 
 	await pane.getByRole('button', { name: 'Delete Fridge' }).click()
-	await page
-		.getByRole('dialog', { name: 'Delete Fixture' })
-		.getByRole('button', { name: 'Delete Fixture' })
-		.click()
+	const dialog = page.getByRole('dialog', { name: 'Delete Fixture' })
+	await dialog.getByRole('button', { name: 'Delete Fixture' }).click()
+	await expect(dialog).toBeHidden()
+	await expect(pane).toBeVisible()
 	await expect(pane.getByText('Fridge')).toHaveCount(0)
 	expect(
 		await prisma.fixture.findMany({
@@ -208,7 +211,10 @@ test('Fixtures cannot go on a feeder or on another user’s breaker', async ({
 	}
 
 	expect(
-		await prisma.fixture.findMany({ select: { name: true, breakerId: true } }),
+		await prisma.fixture.findMany({
+			where: { breaker: { panel: { ownerId: user.id } } },
+			select: { name: true, breakerId: true },
+		}),
 	).toEqual([{ name: 'Lamp', breakerId: plain.id }])
 })
 

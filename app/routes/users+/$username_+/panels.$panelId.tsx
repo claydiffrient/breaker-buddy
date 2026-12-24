@@ -119,7 +119,8 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 	const { panel, shareUrl, subpanelOptions, breakerOptions, username } =
 		loaderData
 	const [searchParams, setSearchParams] = useSearchParams()
-	const selection = findSlot(searchParams.get('slot'), panel)
+	const slotParam = searchParams.get('slot')
+	const selection = findSlot(slotParam, panel)
 	const selectedKey = selection ? slotKey(selection) : null
 	// Set when the user picks a slot, so opening a link doesn't move focus
 	const [pickedKey, setPickedKey] = useState<string | null>(null)
@@ -277,14 +278,16 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 				<div className="lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto">
 					{selection && selectedKey ? (
 						<BreakerEditor
-							key={selectedKey}
+							// By what was asked for, not what is there now: slot 5 stays
+							// the same slot when a tandem is added and it becomes 5A
+							key={slotParam}
 							selection={selection}
 							panelHref={panelHref}
 							defaultBreakerSize={panel.defaultBreakerSize}
 							panelLayout={panel.layout}
 							subpanelOptions={subpanelOptions}
 							breakerOptions={breakerOptions}
-							focusOnOpen={pickedKey === selectedKey}
+							focusOnOpen={pickedKey === slotParam}
 							onClose={handleClose}
 						/>
 					) : (
