@@ -1,13 +1,7 @@
 import { NavLink } from 'react-router'
 import { cn } from '#app/utils/misc.tsx'
-import { Icon, type IconName } from './ui/icon.tsx'
-
-const tabs: Array<{ path: string; label: string; icon: IconName }> = [
-	{ path: 'panels', label: 'Panels', icon: 'dashboard' },
-	{ path: 'breakers', label: 'Breakers', icon: 'lightning-bolt' },
-	{ path: 'fixtures', label: 'Fixtures', icon: 'sun' },
-	{ path: 'rooms', label: 'Rooms', icon: 'home' },
-]
+import { SECTIONS } from '#app/utils/sections.ts'
+import { Icon } from './ui/icon.tsx'
 
 /**
  * Bottom navigation between a user's panels, breakers, fixtures and rooms,
@@ -21,7 +15,7 @@ export function MobileTabBar({ username }: { username: string }) {
 			className="bg-card fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden"
 		>
 			<ul className="grid grid-cols-4">
-				{tabs.map((tab) => (
+				{SECTIONS.map((tab) => (
 					<li key={tab.path}>
 						<NavLink
 							to={`/users/${username}/${tab.path}`}

@@ -48,7 +48,7 @@ export default function EditUserProfile() {
 		.filter(Boolean)
 
 	return (
-		<div className="m-auto mt-16 mb-24 max-w-3xl">
+		<div className="m-auto mt-8 mb-16 w-full max-w-3xl">
 			<div className="container">
 				<ul className="flex gap-3">
 					<li>
@@ -74,7 +74,7 @@ export default function EditUserProfile() {
 				</ul>
 			</div>
 			<Spacer size="xs" />
-			<main className="bg-muted mx-auto px-6 py-8 md:container md:rounded-3xl">
+			<main className="bg-card mx-auto border-y px-6 py-8 md:container md:rounded-xl md:border">
 				<Outlet />
 			</main>
 		</div>
