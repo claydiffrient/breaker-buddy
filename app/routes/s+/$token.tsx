@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { data, Link } from 'react-router'
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
 import { PanelLayout } from '#app/components/panel-layout.tsx'
@@ -146,6 +147,16 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 			)
 		: panel.breakers
 
+	// A slot links to its breaker in the list below. When a search has hidden
+	// that breaker, clear the search before the browser follows the link.
+	const showLinkedBreaker = (event: React.MouseEvent) => {
+		const link = (event.target as Element).closest('a[href^="#breaker-"]')
+		const id = link?.getAttribute('href')?.slice('#breaker-'.length)
+		if (id && !breakers.some((breaker) => breaker.id === id)) {
+			flushSync(() => setQuery(''))
+		}
+	}
+
 	return (
 		<div className="container max-w-3xl pt-4 pb-12 sm:pt-8">
 			<header className="mb-6">
@@ -177,7 +188,11 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 				) : null}
 			</header>
 
-			<section aria-labelledby="layout-heading" className="mb-8">
+			<section
+				aria-labelledby="layout-heading"
+				className="mb-8"
+				onClick={showLinkedBreaker}
+			>
 				<h2 id="layout-heading" className="sr-only">
 					Panel layout
 				</h2>

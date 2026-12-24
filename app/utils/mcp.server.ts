@@ -14,6 +14,7 @@ import {
 	BREAKER_TYPES,
 	breakerSlotName,
 	isInUse,
+	isTandem,
 } from './breaker-rules.ts'
 import { prisma } from './db.server.ts'
 import {
@@ -390,7 +391,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Update breaker',
 			description:
-				'Change a breaker. Only the fields you pass change. A breaker can’t move to another slot: delete it and create a new one instead.',
+				'Change a breaker. Only the fields you pass change, except that changing the type clears a tandem half or feeder link the new type can’t have. A breaker can’t move to another slot: delete it and create a new one instead.',
 			inputSchema: {
 				breakerId: z.string().describe('The breaker’s id'),
 				...partial(breakerFields),
@@ -414,13 +415,18 @@ export function createMcpServer(userId: string) {
 			})
 			if (!breaker) return error('Breaker not found')
 			const { panelId, ...current } = breaker
+			const type = changes.type ?? current.type
 			return result(
 				await changeBreaker(userId, panelId, {
 					intent: 'update',
 					breakerId,
 					...current,
 					label: current.label ?? '',
-					subpanelId: current.subpanelId ?? '',
+					// A half or feeder link the new type can't have is dropped, not
+					// carried over; one the caller passes is still checked
+					subPosition: isTandem(type) ? current.subPosition : '',
+					subpanelId:
+						type === 'SUBPANEL_FEEDER' ? (current.subpanelId ?? '') : '',
 					...defined(changes),
 				}),
 				() => ({ updated: true }),

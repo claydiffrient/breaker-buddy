@@ -76,6 +76,15 @@ test('Owners can share a panel that anyone can view without signing in', async (
 			breakers.getByText('Kitchen counter', { exact: true }),
 		).toHaveCount(0)
 
+		// Tapping a slot the search has hidden still shows its breaker
+		await visitorPage.getByRole('link', { name: /^Slot 1: / }).click()
+		const kitchen = breakers
+			.getByRole('listitem')
+			.filter({ hasText: 'Kitchen counter' })
+		await expect(kitchen).toBeInViewport()
+		await expect(kitchen).toHaveId(/^breaker-/)
+		expect(new URL(visitorPage.url()).hash).toMatch(/^#breaker-/)
+
 		// Visitors can't change anything
 		const post = await visitorPage.request.post(
 			`/users/${user.username}/panels/${panel.id}`,

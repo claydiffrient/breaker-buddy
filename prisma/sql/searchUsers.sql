@@ -5,10 +5,12 @@ SELECT
   "User".name,
   "UserImage".id AS imageId,
   "UserImage".objectKey AS imageObjectKey
-FROM "User"
+-- The driver binds by position, so the term is one plain "?", used once
+FROM (SELECT ? AS pattern) AS search
+CROSS JOIN "User"
 LEFT JOIN "UserImage" ON "User".id = "UserImage".userId
-WHERE "User".username LIKE :like
-OR "User".name LIKE :like
+WHERE "User".username LIKE search.pattern
+OR "User".name LIKE search.pattern
 ORDER BY (
   SELECT "Note".updatedAt
   FROM "Note"

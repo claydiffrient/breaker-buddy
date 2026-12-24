@@ -40,14 +40,15 @@ cp .env.production.example .env.production
 nano .env.production
 ```
 
-| Variable                                                          | Required | Notes                                                          |
-| ----------------------------------------------------------------- | -------- | -------------------------------------------------------------- |
-| `SESSION_SECRET`                                                  | yes      | Signs session cookies. Changing it logs everyone out.          |
-| `HONEYPOT_SECRET`                                                 | yes      | Signs the spam honeypot field.                                 |
-| `RESEND_API_KEY`                                                  | no       | Without it, emails (with their codes) are printed to the logs. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | no       | GitHub login. Leave unset to hide it.                          |
-| `SENTRY_DSN`                                                      | no       | Error reporting.                                               |
-| `AWS_*`, `BUCKET_NAME`                                            | no       | S3-compatible storage for uploads. Unset means local disk.     |
+| Variable                                                          | Required | Notes                                                                                                                                            |
+| ----------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SESSION_SECRET`                                                  | yes      | Signs session cookies. Changing it logs everyone out.                                                                                            |
+| `HONEYPOT_SECRET`                                                 | yes      | Signs the spam honeypot field.                                                                                                                   |
+| `RESEND_API_KEY`                                                  | no       | Without it, emails (with their codes) are printed to the logs.                                                                                   |
+| `EMAIL_FROM`                                                      | no       | Sender for emails, on a domain verified in Resend. Unset uses `onboarding@resend.dev`, which only delivers to your Resend account's own address. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | no       | GitHub login. Leave unset to hide it.                                                                                                            |
+| `SENTRY_DSN`                                                      | no       | Error reporting.                                                                                                                                 |
+| `AWS_*`, `BUCKET_NAME`                                            | no       | S3-compatible storage for uploads. Unset means local disk.                                                                                       |
 
 The image sets the database paths, `PORT` and `NODE_ENV` itself; you don't need
 to.

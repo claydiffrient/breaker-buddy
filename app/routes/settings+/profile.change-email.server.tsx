@@ -49,7 +49,7 @@ export async function handleVerification({
 
 	void sendEmail({
 		to: preUpdateUser.email,
-		subject: 'Epic Stack email changed',
+		subject: 'Your Breaker Buddy email has been changed',
 		react: <EmailChangeNoticeEmail userId={user.id} />,
 	})
 

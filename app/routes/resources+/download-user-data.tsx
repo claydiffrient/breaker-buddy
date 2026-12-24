@@ -33,6 +33,15 @@ export async function loader({ request }: Route.LoaderArgs) {
 					},
 				},
 			},
+			panels: {
+				orderBy: { createdAt: 'asc' },
+				include: {
+					breakers: {
+						orderBy: [{ position: 'asc' }, { subPosition: 'asc' }],
+						include: { fixtures: { orderBy: { name: 'asc' } } },
+					},
+				},
+			},
 			password: false, // <-- intentionally omit password
 			sessions: true,
 			roles: true,

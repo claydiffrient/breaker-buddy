@@ -255,6 +255,44 @@ describe('tools', () => {
 		).toEqual({ gfci: false, afci: true, label: 'Bathroom' })
 	})
 
+	test('converts feeders and tandems to single pole by type alone', async () => {
+		const { panelId } = await callJson(client, 'create_panel', {
+			name: 'Main panel',
+		})
+		const { panelId: garageId } = await callJson(client, 'create_panel', {
+			name: 'Garage panel',
+		})
+		const { breakerId: feederId } = await callJson(client, 'create_breaker', {
+			panelId,
+			position: 1,
+			amperage: 60,
+			type: 'SUBPANEL_FEEDER',
+			subpanelId: garageId,
+		})
+		const { breakerId: tandemId } = await callJson(client, 'create_breaker', {
+			panelId,
+			position: 2,
+			amperage: 15,
+			type: 'TANDEM_VERTICAL',
+			subPosition: 'A',
+		})
+
+		for (const breakerId of [feederId, tandemId]) {
+			await callJson(client, 'update_breaker', {
+				breakerId,
+				type: 'SINGLE_POLE',
+			})
+			expect(
+				await prisma.breaker.findUniqueOrThrow({ where: { id: breakerId } }),
+			).toMatchObject({
+				type: 'SINGLE_POLE',
+				subPosition: '',
+				subpanelId: null,
+				positionEnd: null,
+			})
+		}
+	})
+
 	test('applies the same validation as the web forms', async () => {
 		const badPanel = await call(client, 'create_panel', {
 			name: 'Odd panel',
