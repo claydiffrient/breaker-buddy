@@ -13,16 +13,16 @@ import {
 	BREAKER_TYPE_LABELS,
 	BREAKER_TYPES,
 	breakerSlotName,
+	isInUse,
 } from './breaker-rules.ts'
 import { prisma } from './db.server.ts'
 import {
 	BREAKER_AMPERAGES,
-	BREAKER_COUNTS,
+	BREAKER_COUNT_MAX,
 	DEFAULT_BREAKER_SIZES,
 	LAYOUTS,
 	ORIENTATIONS,
 	PANEL_AMPERAGES,
-	ROW_COUNTS,
 } from './panel-validation.ts'
 import {
 	changeBreaker,
@@ -69,7 +69,7 @@ const panelFields = {
 	breakerCount: z
 		.number()
 		.int()
-		.describe(`Number of breaker slots; one of ${oneOf(BREAKER_COUNTS)}`),
+		.describe(`Number of breaker slots, from 1 to ${BREAKER_COUNT_MAX}`),
 	panelAmperage: z
 		.number()
 		.int()
@@ -83,10 +83,6 @@ const panelFields = {
 	orientation: z
 		.enum(ORIENTATIONS)
 		.describe('How the panel is drawn on screen'),
-	rows: z
-		.number()
-		.int()
-		.describe(`Columns of breakers; one of ${oneOf(ROW_COUNTS)}`),
 	layout: z
 		.enum(LAYOUTS)
 		.describe(
@@ -110,7 +106,11 @@ const breakerFields = {
 	label: z
 		.string()
 		.describe('What the breaker is labelled, e.g. "Kitchen"; "" for none'),
-	isOccupied: z.boolean().describe('Whether the breaker is marked occupied'),
+	isOccupied: z
+		.boolean()
+		.describe(
+			'Whether the breaker is in use; false marks a spare. Always counts as in use while it has fixtures or feeds a panel',
+		),
 	gfci: z
 		.boolean()
 		.describe('Whether the breaker has ground-fault (GFCI) protection'),
@@ -291,9 +291,6 @@ export function createMcpServer(userId: string) {
 				orientation: panelFields.orientation
 					.optional()
 					.describe(`${panelFields.orientation.description}. Default vertical`),
-				rows: panelFields.rows
-					.optional()
-					.describe(`${panelFields.rows.description}. Default 2`),
 				layout: panelFields.layout.optional(),
 			},
 			annotations: WRITE,
@@ -369,7 +366,9 @@ export function createMcpServer(userId: string) {
 					.describe(`${breakerFields.type.description}. Default SINGLE_POLE`),
 				subPosition: breakerFields.subPosition.optional(),
 				label: breakerFields.label.optional(),
-				isOccupied: breakerFields.isOccupied.optional(),
+				isOccupied: breakerFields.isOccupied
+					.optional()
+					.describe(`${breakerFields.isOccupied.description}. Default true`),
 				gfci: breakerFields.gfci.optional(),
 				afci: breakerFields.afci.optional(),
 				subpanelId: breakerFields.subpanelId.optional(),
@@ -528,7 +527,6 @@ const PANEL_DEFAULTS = {
 	panelAmperage: 200,
 	defaultBreakerSize: 20,
 	orientation: 'vertical',
-	rows: 2,
 	layout: 'Odd | Even',
 }
 
@@ -537,7 +535,6 @@ const panelSelect = {
 	label: true,
 	location: true,
 	orientation: true,
-	rows: true,
 	breakerCount: true,
 	layout: true,
 	panelAmperage: true,
@@ -565,7 +562,6 @@ function formatPanel(panel: {
 	label: string
 	location: string
 	orientation: string
-	rows: number
 	breakerCount: number
 	layout: string
 	panelAmperage: number
@@ -580,7 +576,6 @@ function formatPanel(panel: {
 		panelAmperage: panel.panelAmperage,
 		defaultBreakerSize: panel.defaultBreakerSize,
 		orientation: panel.orientation,
-		rows: panel.rows,
 		layout: panel.layout,
 		fedBy: panel.fedBy
 			? {
@@ -615,7 +610,7 @@ function formatBreaker(breaker: {
 		type: breaker.type,
 		amperage: breaker.amperage,
 		label: breaker.label ?? '',
-		isOccupied: breaker.isOccupied,
+		isOccupied: isInUse(breaker),
 		gfci: breaker.gfci,
 		afci: breaker.afci,
 		feeds: breaker.subpanel

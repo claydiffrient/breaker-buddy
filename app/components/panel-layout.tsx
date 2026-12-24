@@ -1,4 +1,8 @@
-import { breakerProtection, isTandem } from '#app/utils/breaker-rules.ts'
+import {
+	breakerProtection,
+	isInUse,
+	isTandem,
+} from '#app/utils/breaker-rules.ts'
 import { cn } from '#app/utils/misc.tsx'
 
 export interface Breaker {
@@ -13,6 +17,7 @@ export interface Breaker {
 	type: string
 	subPosition: string
 	subpanel: { id: string; label: string } | null
+	fixtures?: readonly unknown[]
 }
 
 interface Panel {
@@ -54,7 +59,7 @@ function describe(breaker: Breaker | undefined) {
 		breaker.label,
 		breakerProtection(breaker)?.long,
 		breaker.subpanel ? `feeds ${breaker.subpanel.label}` : null,
-		breaker.isOccupied ? 'occupied' : 'not occupied',
+		isInUse(breaker) ? 'in use' : 'not in use',
 	]
 		.filter(Boolean)
 		.join(', ')
@@ -66,7 +71,7 @@ function slotClasses(breaker: Breaker | undefined) {
 	if (breaker.type === 'SUBPANEL_FEEDER') {
 		return 'border-amber-600 bg-amber-500 text-amber-950'
 	}
-	return breaker.isOccupied
+	return isInUse(breaker)
 		? 'border-red-600 bg-red-500 text-white'
 		: 'border-gray-600 bg-gray-500 text-white'
 }
@@ -76,7 +81,7 @@ function slotHoverClasses(breaker: Breaker | undefined) {
 	if (breaker.type === 'SUBPANEL_FEEDER') {
 		return 'hover:bg-amber-400 focus:ring-amber-500'
 	}
-	return breaker.isOccupied
+	return isInUse(breaker)
 		? 'hover:bg-red-600 focus:ring-red-500'
 		: 'hover:bg-gray-600 focus:ring-gray-500'
 }
@@ -365,8 +370,8 @@ export function PanelLayout({
 					Electrical Panel Layout ({panel.breakerCount} slots)
 				</h3>
 				<div className="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
-					<Legend className="bg-red-500" label="Occupied" />
-					<Legend className="bg-gray-500" label="Not occupied" />
+					<Legend className="bg-red-500" label="In use" />
+					<Legend className="bg-gray-500" label="Not in use" />
 					<Legend className="bg-amber-500" label="Feeder" />
 					<Legend className="border border-dashed bg-gray-700" label="Empty" />
 				</div>

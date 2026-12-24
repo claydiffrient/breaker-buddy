@@ -8,6 +8,7 @@ import {
 	BREAKER_TYPE_LABELS,
 	breakerProtection,
 	isBreakerType,
+	isInUse,
 } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { pipeHeaders } from '#app/utils/headers.server.ts'
@@ -234,7 +235,7 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 										? BREAKER_TYPE_LABELS[breaker.type]
 										: breaker.type}
 									{withProtection(breaker)}
-									{breaker.isOccupied ? '' : ' · Not in use'}
+									{isInUse(breaker) ? '' : ' · Not in use'}
 								</p>
 								{breaker.subpanel ? (
 									<p className="mt-2 text-sm">

@@ -199,7 +199,7 @@ docker compose exec breaker-buddy node server-build/import-breakers-local.js --u
 
 That is a dry run: it lists what it would create, and every default it would
 fill in for panel settings breakers.local didn't have (slot count, orientation,
-rows, layout, panel amperage, default breaker size). Fix those panels in the app
+layout, panel amperage, default breaker size). Fix those panels in the app
 afterwards. Add `--write` to apply it in one transaction. Running it again skips
 everything already imported. Delete `data/import-breakers-local.db` when you're
 done.

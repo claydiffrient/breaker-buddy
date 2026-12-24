@@ -258,11 +258,11 @@ describe('tools', () => {
 	test('applies the same validation as the web forms', async () => {
 		const badPanel = await call(client, 'create_panel', {
 			name: 'Odd panel',
-			breakerCount: 13,
+			breakerCount: 101,
 		})
 		expect(badPanel).toEqual({
 			isError: true,
-			text: 'breakerCount: Choose a breaker count',
+			text: 'breakerCount: Enter a whole number from 1 to 100',
 		})
 
 		const { panelId } = await callJson(client, 'create_panel', {

@@ -13,11 +13,14 @@ import {
 	isTwoPole,
 	type BreakerPlacement,
 } from './breaker-rules.ts'
-import { BREAKER_AMPERAGES, BREAKER_COUNTS } from './panel-validation.ts'
+import { BREAKER_AMPERAGES } from './panel-validation.ts'
+
+/** Common panel sizes, for guessing the size of an imported panel. */
+const BREAKER_COUNTS = [2, 4, 6, 8, 10, 12, 16, 20, 24, 30, 32, 40, 42]
 
 export const PANEL_DEFAULTS = {
 	orientation: 'vertical',
-	rows: 1,
+	rows: 2,
 	layout: 'Odd | Even',
 	panelAmperage: 200,
 	defaultBreakerSize: 20,
@@ -279,7 +282,7 @@ export function importBreakersLocal(options: ImportOptions): ImportResult {
 			const breakerCount = deriveBreakerCount(highestSlot)
 			if (breakerCount === null) {
 				errors.push(
-					`Panel "${panel.name}" uses slot ${highestSlot}, more than the 42 Breaker Buddy allows`,
+					`Panel "${panel.name}" uses slot ${highestSlot}, more than the 42 this import allows`,
 				)
 				continue
 			}
@@ -292,7 +295,7 @@ export function importBreakersLocal(options: ImportOptions): ImportResult {
 					highestSlot
 						? `highest used slot ${highestSlot}`
 						: 'no breakers, so the minimum'
-				}), ${PANEL_DEFAULTS.orientation}, ${PANEL_DEFAULTS.rows} row, ${
+				}), ${PANEL_DEFAULTS.orientation}, ${
 					PANEL_DEFAULTS.layout
 				}, ${PANEL_DEFAULTS.panelAmperage} A panel, ${
 					PANEL_DEFAULTS.defaultBreakerSize

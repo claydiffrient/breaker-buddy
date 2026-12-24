@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useFetcher } from 'react-router'
 import {
-	BREAKER_COUNTS,
+	BREAKER_COUNT_MAX,
 	DEFAULT_BREAKER_SIZES,
 	LAYOUTS,
 	PANEL_AMPERAGES,
@@ -26,7 +26,6 @@ export interface PanelFormValues {
 	label: string
 	location: string
 	orientation: string
-	rows: number
 	breakerCount: number
 	layout: string
 	panelAmperage: number
@@ -61,16 +60,6 @@ export function PanelFormModal({
 		{ value: 'vertical', label: 'Vertical' },
 		{ value: 'horizontal', label: 'Horizontal' },
 	]
-
-	const rowsOptions = [
-		{ value: '1', label: '1 Row' },
-		{ value: '2', label: '2 Rows' },
-	]
-
-	const breakerCountOptions = BREAKER_COUNTS.map((count) => ({
-		value: String(count),
-		label: String(count),
-	}))
 
 	const panelAmperageOptions = PANEL_AMPERAGES.map((amps) => ({
 		value: String(amps),
@@ -145,26 +134,17 @@ export function PanelFormModal({
 						placeholder="Select orientation"
 					/>
 
-					<SelectField
-						labelProps={{ children: 'Rows' }}
-						selectProps={{
-							name: 'rows',
-							defaultValue: panel ? String(panel.rows) : '2',
-						}}
-						errors={errors?.fieldErrors.rows}
-						options={rowsOptions}
-						placeholder="Select number of rows"
-					/>
-
-					<SelectField
+					<Field
 						labelProps={{ children: 'Breaker Count' }}
-						selectProps={{
+						inputProps={{
 							name: 'breakerCount',
-							defaultValue: panel ? String(panel.breakerCount) : '20',
+							type: 'number',
+							min: 1,
+							max: BREAKER_COUNT_MAX,
+							required: true,
+							defaultValue: panel?.breakerCount ?? 20,
 						}}
 						errors={errors?.fieldErrors.breakerCount}
-						options={breakerCountOptions}
-						placeholder="Select breaker count"
 					/>
 
 					<SelectField
