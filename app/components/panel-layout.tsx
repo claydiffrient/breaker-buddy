@@ -280,7 +280,9 @@ export function PanelLayout({
 							{ position, subPosition: half, breaker, partner },
 							cn(
 								stacked && !upright && 'min-h-9',
-								narrow && !upright && 'gap-1.5 px-2 sm:gap-2 sm:px-2',
+								narrow &&
+									!upright &&
+									'max-sm:flex-col max-sm:items-start max-sm:justify-center max-sm:gap-0 sm:gap-2 sm:px-2',
 							),
 							breaker
 								? breakerContent(breaker, `${position}${half}`, narrow)
