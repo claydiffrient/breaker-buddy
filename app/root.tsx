@@ -20,7 +20,7 @@ import { EpicProgress } from './components/progress-bar.tsx'
 import { SearchBar } from './components/search-bar.tsx'
 import { useToast } from './components/toaster.tsx'
 import { Button } from './components/ui/button.tsx'
-import { href as iconsHref } from './components/ui/icon.tsx'
+import { href as iconsHref, Icon } from './components/ui/icon.tsx'
 import { EpicToaster } from './components/ui/sonner.tsx'
 import { UserDropdown } from './components/user-dropdown.tsx'
 import {
@@ -201,10 +201,9 @@ function App() {
 	const user = useOptionalUser()
 	const theme = useTheme()
 	const matches = useMatches()
-	const isOnSearchPage = matches.find((m) => m.id === 'routes/users+/index')
-	// Search bar temporarily removed but component kept for future use
-	// const searchBar = isOnSearchPage ? null : <SearchBar status="idle" />
-	const searchBar = null
+	// The search page has its own, larger search box
+	const isOnSearchPage = matches.some((m) => m.id === 'routes/search')
+	const showSearch = user && !isOnSearchPage
 	useToast(data.toast)
 
 	return (
@@ -221,10 +220,29 @@ function App() {
 					>
 						<Logo />
 						{user ? <SectionLinks username={user.username} /> : null}
-						<div className="ml-auto hidden max-w-sm flex-1 sm:block">
-							{searchBar}
+						<div className="ml-auto hidden max-w-sm flex-1 lg:block">
+							{showSearch ? (
+								<SearchBar
+									action="/search"
+									label="Search your panels"
+									status="idle"
+								/>
+							) : null}
 						</div>
-						<div className="flex items-center gap-2 whitespace-nowrap max-sm:ml-auto">
+						<div className="flex items-center gap-2 whitespace-nowrap max-lg:ml-auto">
+							{showSearch ? (
+								<Button
+									asChild
+									variant="ghost"
+									size="icon"
+									className="lg:hidden"
+								>
+									<Link to="/search">
+										<Icon name="magnifying-glass" size="md" />
+										<span className="sr-only">Search your panels</span>
+									</Link>
+								</Button>
+							) : null}
 							{user ? (
 								<UserDropdown />
 							) : (
