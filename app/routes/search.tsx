@@ -15,13 +15,14 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export default function SearchRoute({ loaderData }: Route.ComponentProps) {
-	const { query, panels, breakers, fixtures } = loaderData
+	const { query, panels, breakers, fixtures, unmapped } = loaderData
 	const { username } = useUser()
 	const isPending = useDelayedIsPending({
 		formMethod: 'GET',
 		formAction: '/search',
 	})
-	const total = panels.length + breakers.length + fixtures.length
+	const total =
+		panels.length + breakers.length + fixtures.length + unmapped.length
 	const panelPath = (panelId: string) => `/users/${username}/panels/${panelId}`
 
 	return (
@@ -54,6 +55,16 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 								room && `Room: ${room.name}`,
 							]}
 							breaker={breaker}
+						/>
+					))}
+				</Results>
+				<Results title="Fixtures without a known breaker">
+					{unmapped.map(({ id, name, room }) => (
+						<Result
+							key={id}
+							to={`/users/${username}/fixtures`}
+							title={name}
+							details={['Breaker not known yet', room && `Room: ${room.name}`]}
 						/>
 					))}
 				</Results>

@@ -20,6 +20,7 @@ import {
 	assignFixturesToRoom,
 	deleteRoom,
 	failureData,
+	ownFixtures,
 	renameRoom,
 } from '#app/utils/panels.server.ts'
 import { type Route } from './+types/rooms.$roomId.ts'
@@ -43,7 +44,7 @@ async function requireRoom(
 
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const { userId, room } = await requireRoom(request, params)
-	const [panels, unassigned] = await Promise.all([
+	const [panels, unassigned, unmapped] = await Promise.all([
 		prisma.panel.findMany({
 			where: {
 				ownerId: userId,
@@ -74,7 +75,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			},
 		}),
 		prisma.fixture.findMany({
-			where: { roomId: null, breaker: { panel: { ownerId: userId } } },
+			where: { roomId: null, ...ownFixtures(userId) },
 			orderBy: { name: 'asc' },
 			select: {
 				id: true,
@@ -90,8 +91,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 				},
 			},
 		}),
+		prisma.fixture.findMany({
+			where: { roomId: room.id, breakerId: null },
+			orderBy: { name: 'asc' },
+			select: { id: true, name: true },
+		}),
 	])
-	return data({ room, panels, unassigned, username: params.username })
+	return data({ room, panels, unassigned, unmapped, username: params.username })
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -129,7 +135,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function RoomRoute({ loaderData }: Route.ComponentProps) {
-	const { room, panels, unassigned, username } = loaderData
+	const { room, panels, unassigned, unmapped, username } = loaderData
 
 	return (
 		<div className="container pt-8 pb-12 sm:pt-12">
@@ -220,6 +226,21 @@ export default function RoomRoute({ loaderData }: Route.ComponentProps) {
 				</div>
 			)}
 
+			{unmapped.length > 0 ? (
+				<section aria-labelledby="unmapped-heading" className="mt-8">
+					<h2 id="unmapped-heading" className="mb-2 text-lg font-semibold">
+						Breaker not known yet
+					</h2>
+					<ul className="divide-y rounded-lg border">
+						{unmapped.map((fixture) => (
+							<li key={fixture.id} className="px-4 py-3 font-medium">
+								{fixture.name}
+							</li>
+						))}
+					</ul>
+				</section>
+			) : null}
+
 			{unassigned.length > 0 ? (
 				<AssignFixtures key={room.id} fixtures={unassigned} />
 			) : null}
@@ -255,9 +276,15 @@ function AssignFixtures({
 								<span>
 									<span className="font-medium">{fixture.name}</span>
 									<span className="text-muted-foreground block text-sm">
-										{fixture.breaker.panel.label} ·{' '}
-										{breakerSlotName(fixture.breaker)}
-										{fixture.breaker.label ? ` · ${fixture.breaker.label}` : ''}
+										{fixture.breaker
+											? [
+													fixture.breaker.panel.label,
+													breakerSlotName(fixture.breaker),
+													fixture.breaker.label,
+												]
+													.filter(Boolean)
+													.join(' · ')
+											: 'Breaker not known yet'}
 									</span>
 								</span>
 							</label>

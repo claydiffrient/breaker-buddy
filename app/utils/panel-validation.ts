@@ -58,16 +58,18 @@ export const PanelSchema = z.object({
 	),
 })
 
+const BreakerLabelSchema = z
+	.string()
+	.trim()
+	.max(
+		BREAKER_LABEL_MAX,
+		`Label must be ${BREAKER_LABEL_MAX} characters or less`,
+	)
+	.optional()
+	.transform((value) => value || null)
+
 const breakerFields = {
-	label: z
-		.string()
-		.trim()
-		.max(
-			BREAKER_LABEL_MAX,
-			`Label must be ${BREAKER_LABEL_MAX} characters or less`,
-		)
-		.optional()
-		.transform((value) => value || null),
+	label: BreakerLabelSchema,
 	amperage: oneOf(BREAKER_AMPERAGES, 'Choose an amperage'),
 	isOccupied: z.boolean().default(true),
 	gfci: z.boolean().default(false),
@@ -168,6 +170,44 @@ export const FixtureActionSchema = z.discriminatedUnion('intent', [
 		room: FixtureRoomSchema,
 		// Moving the fixture to another of the user's breakers
 		breakerId: z.string().min(1, 'Choose a breaker'),
+	}),
+	z.object({
+		intent: z.literal('delete-fixture'),
+		fixtureId: z.string().min(1, 'Fixture ID is required'),
+	}),
+])
+
+/** What circuit mapping saves for one breaker: everything that went dark. */
+export const MapBreakerSchema = z.object({
+	label: BreakerLabelSchema,
+	/** Known fixtures that went dark */
+	fixtureIds: z.array(z.string().min(1)),
+	/**
+	 * Fixtures the form showed as already on this breaker. Only these come off
+	 * it when they aren't ticked, so one added elsewhere meanwhile stays.
+	 */
+	previousFixtureIds: z.array(z.string().min(1)),
+	/** Things that went dark and weren't listed. Rows without a name are ignored. */
+	newFixtures: z
+		.array(z.object({ name: z.string().trim(), room: FixtureRoomSchema }))
+		.transform((rows) => rows.filter((row) => row.name !== ''))
+		.pipe(
+			z.array(z.object({ name: FixtureNameSchema, room: FixtureRoomSchema })),
+		),
+})
+
+/** Changes to fixtures whose breaker isn't known yet. */
+export const UnmappedFixtureActionSchema = z.discriminatedUnion('intent', [
+	z.object({
+		intent: z.literal('create-fixture'),
+		name: FixtureNameSchema,
+		room: FixtureRoomSchema,
+	}),
+	z.object({
+		intent: z.literal('update-fixture'),
+		fixtureId: z.string().min(1, 'Fixture ID is required'),
+		name: FixtureNameSchema,
+		room: FixtureRoomSchema,
 	}),
 	z.object({
 		intent: z.literal('delete-fixture'),
