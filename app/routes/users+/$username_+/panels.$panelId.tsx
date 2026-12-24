@@ -1,7 +1,17 @@
 import { useState } from 'react'
-import { data, Link, redirect, useSearchParams } from 'react-router'
-import { BreakerEditor } from '#app/components/breaker-editor.tsx'
+import {
+	data,
+	Link,
+	redirect,
+	useLocation,
+	useSearchParams,
+} from 'react-router'
+import {
+	BreakerEditor,
+	type PaneState,
+} from '#app/components/breaker-editor.tsx'
 import { DeletePanelDialog } from '#app/components/delete-panel-dialog.tsx'
+import { useMoveBreakers } from '#app/components/move-breaker.tsx'
 import {
 	PanelLayout,
 	PanelLegend,
@@ -13,6 +23,7 @@ import { SharePanelDialog } from '#app/components/share-panel-dialog.tsx'
 import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { requireUserId } from '#app/utils/auth.server.ts'
+import { type Placement } from '#app/utils/breaker-moves.ts'
 import { occupiedSlots } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { cn } from '#app/utils/misc.tsx'
@@ -24,6 +35,7 @@ import {
 	failureData,
 	getFixtureFormOptions,
 	isShareIntent,
+	placeBreakers,
 	updatePanel,
 	updatePanelShare,
 } from '#app/utils/panels.server.ts'
@@ -108,6 +120,17 @@ export async function action({ request, params }: Route.ActionArgs) {
 			: failureData(result)
 	}
 
+	if (intent === 'place-breakers') {
+		const result = await placeBreakers(
+			userId,
+			params.panelId,
+			parseJson(formData.get('placements')),
+		)
+		return result.ok
+			? data({ status: 'success' } satisfies FormResult)
+			: failureData(result)
+	}
+
 	const result = await changeBreaker(userId, params.panelId, {
 		...Object.fromEntries(formData),
 		isOccupied: formData.get('isOccupied') === 'on',
@@ -119,15 +142,33 @@ export async function action({ request, params }: Route.ActionArgs) {
 		: failureData(result)
 }
 
+function parseJson(value: FormDataEntryValue | null): unknown {
+	try {
+		return JSON.parse(String(value))
+	} catch {
+		return null
+	}
+}
+
 export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 	const {
-		panel,
+		panel: savedPanel,
 		shareUrl,
 		subpanelOptions,
 		breakerOptions,
 		roomNames,
 		username,
 	} = loaderData
+	const panelsPath = `/users/${username}/panels`
+	const panelHref = `${panelsPath}/${savedPanel.id}`
+	const { breakers, move, saving } = useMoveBreakers({
+		breakers: savedPanel.breakers,
+		panelHref,
+		onPlace: followBreaker,
+	})
+	const panel = { ...savedPanel, breakers }
+
+	const location = useLocation()
 	const [searchParams, setSearchParams] = useSearchParams()
 	const slotParam = searchParams.get('slot')
 	const selection = findSlot(slotParam, panel)
@@ -141,10 +182,12 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 		(total, breaker) => total + breaker.fixtures.length,
 		0,
 	)
-	const panelsPath = `/users/${username}/panels`
-	const panelHref = `${panelsPath}/${panel.id}`
+	// By what was asked for, not what is there now: slot 5 stays the same slot
+	// when a tandem is added and it becomes 5A. A pane whose breaker moves keeps
+	// its key, so unsaved changes move with it.
+	const paneKey = (location.state as PaneState)?.pane ?? slotParam ?? ''
 
-	function openSlot(key: string | null) {
+	function openSlot(key: string | null, pane = `${key}-${Date.now()}`) {
 		void setSearchParams(
 			(params) => {
 				if (key) params.set('slot', key)
@@ -155,6 +198,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 				// Back closes the pane, however many slots were looked at
 				replace: selectedKey !== null,
 				preventScrollReset: true,
+				state: { pane } satisfies PaneState,
 				// The page already has everything the pane shows
 				defaultShouldRevalidate: false,
 			},
@@ -165,6 +209,14 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 		const key = slotKey(slot)
 		setPickedKey(key)
 		openSlot(key)
+	}
+
+	/** Keeps the pane on its breaker when that goes to another slot. */
+	function followBreaker(placements: Placement[]) {
+		const place = placements.find((p) => p.id === selection?.breaker?.id)
+		if (!place) return () => {}
+		openSlot(slotKey(place), paneKey)
+		return () => openSlot(selectedKey, paneKey)
 	}
 
 	function handleClose() {
@@ -265,6 +317,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 					<PanelLayout
 						panel={panel}
 						onSelect={handleSelect}
+						onMove={saving ? undefined : move}
 						selectedSlot={selectedKey ?? undefined}
 					/>
 					<PanelLegend className="mt-3" />
@@ -293,13 +346,13 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 				<div className="lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto">
 					{selection && selectedKey ? (
 						<BreakerEditor
-							// By what was asked for, not what is there now: slot 5 stays
-							// the same slot when a tandem is added and it becomes 5A
-							key={slotParam}
+							key={paneKey}
+							paneKey={paneKey}
 							selection={selection}
 							panelHref={panelHref}
 							defaultBreakerSize={panel.defaultBreakerSize}
-							panelLayout={panel.layout}
+							panel={panel}
+							onMove={saving ? undefined : move}
 							subpanelOptions={subpanelOptions}
 							breakerOptions={breakerOptions}
 							roomNames={roomNames}
@@ -310,7 +363,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						<p className="text-muted-foreground p-6 text-sm">
 							{panel.breakers.length === 0
 								? 'Pick a slot to add this panel’s first breaker.'
-								: 'Pick a breaker to see what it powers and edit it, or an empty slot to add one.'}
+								: 'Pick a breaker to see what it powers and edit it, or an empty slot to add one. Drag a breaker to move it.'}
 						</p>
 					)}
 				</div>

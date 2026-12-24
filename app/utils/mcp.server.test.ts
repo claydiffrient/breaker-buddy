@@ -128,6 +128,7 @@ describe('tools', () => {
 			'get_panel',
 			'list_panels',
 			'list_rooms',
+			'move_breaker',
 			'search',
 			'update_breaker',
 			'update_fixture',
@@ -216,6 +217,28 @@ describe('tools', () => {
 		await callJson(client, 'delete_breaker', { breakerId: dryerId })
 		await callJson(client, 'delete_panel', { panelId })
 		expect(await prisma.panel.count({ where: { id: panelId } })).toBe(0)
+	})
+
+	test('moves a breaker and reports every breaker that changed slot', async () => {
+		const { panelId } = await callJson(client, 'create_panel', { name: 'Main' })
+		const add = async (position: number) =>
+			(
+				await callJson(client, 'create_breaker', {
+					panelId,
+					position,
+					amperage: 20,
+				})
+			).breakerId
+		const first = await add(1)
+		const second = await add(2)
+		expect(
+			await callJson(client, 'move_breaker', { breakerId: first, position: 2 }),
+		).toEqual({
+			moved: [
+				{ breakerId: first, slot: 'Slot 2' },
+				{ breakerId: second, slot: 'Slot 1' },
+			],
+		})
 	})
 
 	test('lists the breakers that serve each room', async () => {
@@ -429,6 +452,7 @@ describe('tools', () => {
 			['delete_panel', { panelId: otherPanel.id }],
 			['create_breaker', { panelId: otherPanel.id, position: 3, amperage: 20 }],
 			['update_breaker', { breakerId: otherBreaker.id, label: 'Mine' }],
+			['move_breaker', { breakerId: otherBreaker.id, position: 2 }],
 			['delete_breaker', { breakerId: otherBreaker.id }],
 			['create_fixture', { breakerId: otherBreaker.id, name: 'Mine' }],
 			['update_fixture', { fixtureId: otherFixture.id, name: 'Mine' }],

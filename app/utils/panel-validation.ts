@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BREAKER_TYPES } from './breaker-rules.ts'
+import { BREAKER_TYPES, SUB_POSITIONS } from './breaker-rules.ts'
 
 export const ORIENTATIONS = ['vertical', 'horizontal'] as const
 export const BREAKER_COUNT_MAX = 100
@@ -111,6 +111,29 @@ export function getBreakerSchema(breakerCount: number) {
 		}),
 	])
 }
+
+const slotNumber = z
+	.number({ error: 'Invalid position' })
+	.int('Invalid position')
+	.min(1, 'Invalid position')
+
+/** New places for breakers that move together, e.g. two that swap. */
+export const PlacementsSchema = z
+	.array(
+		z.object({
+			id: z.string().min(1, 'Breaker ID is required'),
+			position: slotNumber,
+			positionEnd: slotNumber.nullable(),
+			subPosition: z.enum(SUB_POSITIONS),
+		}),
+	)
+	.min(1, 'Choose a breaker to move')
+	.max(BREAKER_COUNT_MAX, 'Too many breakers')
+	.refine(
+		(placements) =>
+			new Set(placements.map((p) => p.id)).size === placements.length,
+		'A breaker can only go in one place',
+	)
 
 export type FieldErrors = Partial<Record<string, string[]>>
 
