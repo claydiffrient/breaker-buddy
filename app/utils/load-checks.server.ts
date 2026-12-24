@@ -32,9 +32,14 @@ export async function getPanelChecks(userId: string, panelId: string) {
 			},
 		},
 	})
+	const unmapped = await prisma.fixture.findMany({
+		where: { ownerId: userId, breakerId: null },
+		orderBy: { name: 'asc' },
+		select: { name: true },
+	})
 	const panel = panels.find((p) => p.id === panelId)
 	return {
 		warnings: panel ? checkPanel(panel, panels) : [],
-		loadEstimate: estimateLoad(panelId, panels),
+		loadEstimate: estimateLoad(panelId, panels, unmapped),
 	}
 }

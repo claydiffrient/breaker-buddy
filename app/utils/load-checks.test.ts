@@ -171,7 +171,13 @@ describe('estimateLoad', () => {
 		])
 		// 6,000 + 4,500 + 4,500 + 2,400 + 8,000 × 1.25 = 27,400
 		// 10,000 + 40% of 17,400 = 16,960, plus cooling 4,800 = 21,760 W
-		expect(estimateLoad('main', [main, sub])).toEqual({
+		expect(
+			estimateLoad(
+				'main',
+				[main, sub],
+				[{ name: 'Freezer' }, { name: 'Porch light' }],
+			),
+		).toEqual({
 			method: 'home',
 			amps: 91,
 			limitAmps: 200,
@@ -180,6 +186,7 @@ describe('estimateLoad', () => {
 			typical: [{ name: 'Dishwasher', watts: 2400 }],
 			hvac: ['Air conditioner'],
 			missing: ['Sump pump'],
+			unmapped: ['Freezer'],
 			needsFloorArea: false,
 		})
 	})

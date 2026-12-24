@@ -35,21 +35,21 @@ server.
 
 ## Tools
 
-| Tool             | What it does                                                       |
-| ---------------- | ------------------------------------------------------------------ |
-| `list_panels`    | Every panel, with its size, rating and what feeds it               |
-| `get_panel`      | One panel's breakers and fixtures, size warnings and load estimate |
-| `search`         | Panels, breakers and fixtures (by name or room) matching some text |
-| `list_rooms`     | Every room, with the breakers and fixtures that serve it           |
-| `create_panel`   | Add a panel (sizes default to the web form's)                      |
-| `update_panel`   | Change a panel; only the fields passed change                      |
-| `delete_panel`   | Delete an empty panel                                              |
-| `create_breaker` | Add a breaker at a slot (any type, including tandems and feeders)  |
-| `update_breaker` | Change a breaker; only the fields passed change                    |
-| `delete_breaker` | Remove a breaker and its fixtures                                  |
-| `create_fixture` | Add a fixture to a breaker, optionally with a room and watts       |
-| `update_fixture` | Change a fixture's name, room, watts or breaker                    |
-| `delete_fixture` | Delete a fixture                                                   |
+| Tool             | What it does                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `list_panels`    | Every panel, with its size, rating and what feeds it                                                                 |
+| `get_panel`      | One panel's breakers and fixtures, size warnings and load estimate                                                   |
+| `search`         | Panels, breakers and fixtures (by name or room) matching some text, including fixtures whose breaker isn't known yet |
+| `list_rooms`     | Every room, with the breakers and fixtures that serve it                                                             |
+| `create_panel`   | Add a panel (sizes default to the web form's)                                                                        |
+| `update_panel`   | Change a panel; only the fields passed change                                                                        |
+| `delete_panel`   | Delete an empty panel                                                                                                |
+| `create_breaker` | Add a breaker at a slot (any type, including tandems and feeders)                                                    |
+| `update_breaker` | Change a breaker; only the fields passed change                                                                      |
+| `delete_breaker` | Remove a breaker and its fixtures                                                                                    |
+| `create_fixture` | Add a fixture to a breaker, optionally with a room and watts                                                         |
+| `update_fixture` | Change a fixture's name, room, watts or breaker                                                                      |
+| `delete_fixture` | Delete a fixture                                                                                                     |
 
 ## How it works
 

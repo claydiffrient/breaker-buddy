@@ -59,8 +59,9 @@ export function FixtureFormDialog({
 		watts: number | null
 		room: { name: string } | null
 	}
-	breakerId: string
-	breakerOptions: BreakerOption[]
+	/** Leave both out for a fixture whose breaker isn't known yet */
+	breakerId?: string
+	breakerOptions?: BreakerOption[]
 	/** The breaker's own route, when used on another page */
 	action?: string
 	/** Rooms to suggest; typing any other name creates that room */
@@ -81,7 +82,9 @@ export function FixtureFormDialog({
 					</DialogTitle>
 					<DialogDescription>
 						{isEditing
-							? 'Change the fixture’s details or move it to another breaker.'
+							? breakerOptions
+								? 'Change the fixture’s details or move it to another breaker.'
+								: 'Change the fixture’s details.'
 							: 'Name something this breaker powers.'}
 					</DialogDescription>
 				</DialogHeader>
@@ -134,7 +137,7 @@ export function FixtureFormDialog({
 						}}
 						errors={errors?.fieldErrors.watts}
 					/>
-					{isEditing ? (
+					{isEditing && breakerOptions ? (
 						<SelectField
 							labelProps={{ children: 'Breaker' }}
 							selectProps={{ name: 'breakerId', defaultValue: breakerId }}

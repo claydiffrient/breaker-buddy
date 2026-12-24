@@ -182,6 +182,14 @@ export function LoadEstimatePanel({
 							{listNames(estimate.missing)}. Add their watts to include them.
 						</li>
 					) : null}
+					{estimate.unmapped.length > 0 ? (
+						<li>
+							<strong className="text-foreground">
+								Not counted, because their breaker isn’t known yet:
+							</strong>{' '}
+							{listNames(estimate.unmapped)}.
+						</li>
+					) : null}
 					{method === 'home' && estimate.hvac.length > 0 ? (
 						<li>
 							Heating and cooling, counted in full: {listNames(estimate.hvac)}.

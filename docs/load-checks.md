@@ -52,6 +52,9 @@ here.
 **Every other panel** shows the connected load: everything we know of, as if it
 were all on at once.
 
+Fixtures whose breaker isn't known yet are listed but not counted, since they
+could be on any panel.
+
 ### Typical sizes
 
 When a fixture has no watts, some appliances are counted at a typical figure,

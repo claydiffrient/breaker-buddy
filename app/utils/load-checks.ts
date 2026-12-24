@@ -249,6 +249,8 @@ export interface LoadEstimate {
 	hvac: string[]
 	/** Fixtures not counted, because nothing says how much they use */
 	missing: string[]
+	/** Fixtures not counted, because no breaker is recorded for them */
+	unmapped: string[]
 	/** Entering the home's floor area would allow the `home` method */
 	needsFloorArea: boolean
 }
@@ -262,11 +264,13 @@ const HOME_FULL_DEMAND_WATTS = 10_000
 
 /**
  * Estimates the load on a panel, including the panels it feeds. `panels` holds
- * every panel the owner has. Null when there is nothing to go on.
+ * every panel the owner has, and `unmapped` the fixtures on no breaker yet,
+ * which could be on any of them. Null when there is nothing to go on.
  */
 export function estimateLoad(
 	panelId: string,
 	panels: readonly LoadPanel[],
+	unmapped: ReadonlyArray<{ name: string }> = [],
 ): LoadEstimate | null {
 	const panel = panels.find((p) => p.id === panelId)
 	if (!panel) return null
@@ -341,6 +345,12 @@ export function estimateLoad(
 		typical,
 		hvac,
 		missing,
+		unmapped: unmapped
+			.map(({ name }) => name)
+			.filter((name) => {
+				const kind = fixtureKind(name)
+				return !floorArea || (kind !== 'light' && kind !== 'outlet')
+			}),
 		needsFloorArea: canUseHomeMethod && !floorArea,
 	}
 }
