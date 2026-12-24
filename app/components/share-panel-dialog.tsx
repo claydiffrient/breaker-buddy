@@ -26,7 +26,7 @@ export function SharePanelDialog({
 	printHref,
 	trigger,
 }: {
-	panel: { id: string; label: string }
+	panel: { id: string; label: string; shareDetails: boolean }
 	shareUrl: string | null
 	printHref: string
 	trigger: React.ReactNode
@@ -37,6 +37,9 @@ export function SharePanelDialog({
 	const [copied, setCopied] = useState(false)
 	const pendingIntent =
 		fetcher.state === 'idle' ? null : fetcher.formData?.get('intent')
+	const detailsShown =
+		pendingIntent === 'show-shared-details' ||
+		(panel.shareDetails && pendingIntent !== 'hide-shared-details')
 	const status = (intent: string) =>
 		pendingIntent === intent ? 'pending' : 'idle'
 
@@ -55,8 +58,8 @@ export function SharePanelDialog({
 					<DialogTitle>Share {panel.label}</DialogTitle>
 					<DialogDescription>
 						Anyone with the link can see this panel’s layout, breaker labels and
-						fixtures without signing in. They can’t change anything or see your
-						other panels.
+						fixtures without signing in, plus photos and notes if you turn them
+						on. They can’t change anything or see your other panels.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -98,6 +101,31 @@ export function SharePanelDialog({
 									Open shared page
 								</a>
 							</Button>
+						</div>
+						<div>
+							<label className="flex items-center gap-2 text-sm font-medium">
+								<input
+									type="checkbox"
+									className="accent-primary size-4"
+									checked={detailsShown}
+									disabled={fetcher.state !== 'idle'}
+									onChange={(event) =>
+										fetcher.submit(
+											{
+												intent: event.currentTarget.checked
+													? 'show-shared-details'
+													: 'hide-shared-details',
+											},
+											{ method: 'post' },
+										)
+									}
+								/>
+								Show photos and notes
+							</label>
+							<p className="text-muted-foreground mt-1 text-sm">
+								Everyone with the link sees this panel’s photos and notes, and
+								its breakers’.
+							</p>
 						</div>
 						<fetcher.Form
 							method="post"

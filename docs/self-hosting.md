@@ -13,8 +13,9 @@ works on any Linux machine with Docker.
 - `restart: unless-stopped` brings it back after a reboot or crash, with no
   systemd unit to maintain.
 - Everything stateful lives in `./data` next to `docker-compose.yml`:
-  `sqlite.db`, `cache.db`, `uploads/` (profile and note images) and `images/`
-  (resized image cache). Back up that folder and you have everything.
+  `sqlite.db`, `cache.db`, `uploads/` (panel, breaker, profile and note photos)
+  and `images/` (resized image cache). Back up that folder and you have
+  everything.
 - On start the container applies pending migrations with `other/migrate.ts`,
   which records them the way `prisma migrate deploy` does, so upgrading is just
   pulling a new image and restarting.
@@ -181,7 +182,8 @@ docker compose exec breaker-buddy sh -c 'sqlite3 "$DATABASE_PATH" ".backup /data
 cp data/backup.db ~/breaker-buddy-$(date +%F).db
 ```
 
-Also copy `data/uploads/` if you use profile or note images.
+Also copy `data/uploads/`, which holds the photos of your panels and breakers,
+and profile and note images. The database only records which photos exist.
 
 `docker compose exec breaker-buddy database-cli` opens a SQLite shell on the
 live database.

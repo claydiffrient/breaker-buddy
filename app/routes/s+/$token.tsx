@@ -14,6 +14,7 @@ import {
 } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { pipeHeaders } from '#app/utils/headers.server.ts'
+import { type Photo, sharedPhotoSrc } from '#app/utils/panel-photos.ts'
 import { isShareToken, sharePath } from '#app/utils/share.ts'
 import { type Route } from './+types/$token.ts'
 
@@ -24,6 +25,11 @@ const SHARE_PAGE_HEADERS = {
 	'X-Robots-Tag': 'noindex, nofollow',
 	'Referrer-Policy': 'no-referrer',
 }
+
+const photoList = {
+	orderBy: { createdAt: 'asc' },
+	select: { id: true, caption: true },
+} as const
 
 /**
  * The public, read-only view of a shared panel: what someone sees after
@@ -42,6 +48,7 @@ export async function loader({ params }: Route.LoaderArgs) {
 					orientation: true,
 					defaultBreakerSize: true,
 					panelAmperage: true,
+					shareDetails: true,
 					breakers: {
 						orderBy: [{ position: 'asc' }, { subPosition: 'asc' }],
 						select: {
@@ -81,10 +88,25 @@ export async function loader({ params }: Route.LoaderArgs) {
 		})
 	}
 
+	// Photos and notes are only read, let alone sent, when the owner shows them
+	const details = panel.shareDetails
+		? await prisma.panel.findUnique({
+				where: { shareToken: params.token },
+				select: {
+					notes: true,
+					photos: photoList,
+					breakers: { select: { id: true, notes: true, photos: photoList } },
+				},
+			})
+		: null
+	const breakerDetails = new Map(details?.breakers.map((b) => [b.id, b]))
+
 	// Link only to related panels that are themselves shared; an unshared
 	// panel's token never leaves the server
 	const breakers = panel.breakers.map(({ subpanel, ...breaker }) => ({
 		...breaker,
+		notes: breakerDetails.get(breaker.id)?.notes ?? '',
+		photos: breakerDetails.get(breaker.id)?.photos ?? [],
 		subpanel: subpanel
 			? {
 					id: subpanel.id,
@@ -107,7 +129,17 @@ export async function loader({ params }: Route.LoaderArgs) {
 		: null
 
 	return data(
-		{ panel: { ...panel, id: 'shared', breakers, fedBy } },
+		{
+			panel: {
+				...panel,
+				id: 'shared',
+				breakers,
+				fedBy,
+				notes: details?.notes ?? '',
+				photos: details?.photos ?? [],
+			},
+			shareToken: params.token,
+		},
 		{ headers: { 'Cache-Control': SHARE_PAGE_HEADERS['Cache-Control'] } },
 	)
 }
@@ -118,6 +150,47 @@ export const headers: Route.HeadersFunction = (args) => {
 		headers.set(name, value)
 	}
 	return headers
+}
+
+function SharedDetails({
+	notes,
+	photos,
+	shareToken,
+}: {
+	notes: string
+	photos: Photo[]
+	shareToken: string
+}) {
+	return (
+		<>
+			{notes ? (
+				<p className="mt-2 text-sm wrap-anywhere whitespace-pre-line">
+					{notes}
+				</p>
+			) : null}
+			{photos.length > 0 ? (
+				<ul className="mt-3 flex flex-wrap gap-2">
+					{photos.map((photo) => (
+						<li key={photo.id}>
+							<a
+								href={sharedPhotoSrc(shareToken, photo.id)}
+								target="_blank"
+								rel="noreferrer"
+								className="focus-visible:ring-ring block rounded-md focus-visible:ring-4 focus-visible:outline-none"
+							>
+								<img
+									src={sharedPhotoSrc(shareToken, photo.id, 'thumb')}
+									alt={photo.caption || 'Photo without a caption'}
+									loading="lazy"
+									className="bg-muted size-28 rounded-md object-cover"
+								/>
+							</a>
+						</li>
+					))}
+				</ul>
+			) : null}
+		</>
+	)
 }
 
 function slotName(breaker: {
@@ -131,7 +204,7 @@ function slotName(breaker: {
 }
 
 export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
-	const { panel } = loaderData
+	const { panel, shareToken } = loaderData
 	const [query, setQuery] = useState('')
 	const needle = query.trim().toLowerCase()
 	const breakers = needle
@@ -143,6 +216,8 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 					`${breaker.amperage}a`,
 					breakerProtection(breaker)?.long,
 					breaker.subpanel?.label,
+					breaker.notes,
+					...breaker.photos.map((photo) => photo.caption),
 					...breaker.fixtures.map((f) => f.name),
 				].some((text) => text?.toLowerCase().includes(needle)),
 			)
@@ -203,6 +278,19 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 				/>
 				<PanelLegend className="mt-3" />
 			</section>
+
+			{panel.notes || panel.photos.length > 0 ? (
+				<section aria-labelledby="details-heading" className="mb-8">
+					<h2 id="details-heading" className="mb-2 text-lg font-semibold">
+						About this panel
+					</h2>
+					<SharedDetails
+						notes={panel.notes}
+						photos={panel.photos}
+						shareToken={shareToken}
+					/>
+				</section>
+			) : null}
 
 			<section aria-labelledby="breakers-heading">
 				<div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -275,6 +363,11 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 										))}
 									</ul>
 								) : null}
+								<SharedDetails
+									notes={breaker.notes}
+									photos={breaker.photos}
+									shareToken={shareToken}
+								/>
 							</li>
 						))}
 					</ul>

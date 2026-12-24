@@ -23,6 +23,8 @@ import {
 	PanelWarnings,
 } from '#app/components/panel-checks.tsx'
 import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
+import { PanelNotes } from '#app/components/panel-notes.tsx'
+import { PanelPhotos } from '#app/components/panel-photos.tsx'
 import { SharePanelDialog } from '#app/components/share-panel-dialog.tsx'
 import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
@@ -42,10 +44,16 @@ import {
 	isShareIntent,
 	placeBreakers,
 	updatePanel,
+	updatePanelNotes,
 	updatePanelShare,
 } from '#app/utils/panels.server.ts'
 import { getShareUrl } from '#app/utils/share.server.ts'
 import { type Route } from './+types/panels.$panelId.ts'
+
+const photoList = {
+	orderBy: { createdAt: 'asc' },
+	select: { id: true, caption: true },
+} as const
 
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const userId = await requireUserId(request)
@@ -69,8 +77,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 						},
 					},
 					subpanel: { select: { id: true, label: true } },
+					photos: photoList,
 				},
 			},
+			photos: photoList,
 			fedBy: { select: { panel: { select: { id: true, label: true } } } },
 		},
 	})
@@ -123,6 +133,16 @@ export async function action({ request, params }: Route.ActionArgs) {
 		const result = await deletePanel(userId, params.panelId)
 		return result.ok
 			? redirect(`/users/${params.username}/panels`)
+			: failureData(result)
+	}
+	if (intent === 'update-panel-notes') {
+		const result = await updatePanelNotes(
+			userId,
+			params.panelId,
+			formData.get('notes'),
+		)
+		return result.ok
+			? data({ status: 'success' } satisfies FormResult)
 			: failureData(result)
 	}
 	if (isShareIntent(intent)) {
@@ -302,7 +322,11 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 								</Link>
 							</Button>
 							<SharePanelDialog
-								panel={{ id: panel.id, label: panel.label }}
+								panel={{
+									id: panel.id,
+									label: panel.label,
+									shareDetails: panel.shareDetails,
+								}}
 								shareUrl={shareUrl}
 								printHref={`${panelHref}/qr`}
 								trigger={
@@ -325,6 +349,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 									location: panel.location,
 									breakerCount: panel.breakers.length,
 									fixtureCount,
+									photoCount: panel.photos.length,
 									fedBy: panel.fedBy
 										? { panelLabel: panel.fedBy.panel.label }
 										: null,
@@ -363,6 +388,11 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 					{loadEstimate ? (
 						<LoadEstimatePanel estimate={loadEstimate} className="mt-8" />
 					) : null}
+
+					<div className="mt-10 grid gap-8 sm:grid-cols-2">
+						<PanelNotes key={panel.id} action={panelHref} notes={panel.notes} />
+						<PanelPhotos target={{ panelId: panel.id }} photos={panel.photos} />
+					</div>
 				</div>
 			</div>
 
