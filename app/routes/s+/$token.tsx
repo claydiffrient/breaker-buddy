@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { data, Link } from 'react-router'
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
-import { PanelLayout } from '#app/components/panel-layout.tsx'
+import { PanelLayout, PanelLegend } from '#app/components/panel-layout.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { Input } from '#app/components/ui/input.tsx'
 import {
@@ -184,6 +184,7 @@ export default function SharedPanelRoute({ loaderData }: Route.ComponentProps) {
 					panel={panel}
 					getBreakerHref={(breaker) => `#breaker-${breaker.id}`}
 				/>
+				<PanelLegend className="mt-3" />
 			</section>
 
 			<section aria-labelledby="breakers-heading">

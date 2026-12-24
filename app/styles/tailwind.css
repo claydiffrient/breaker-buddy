@@ -6,71 +6,95 @@
 :root {
 	--radius: 0.5rem;
 
-	--background: oklch(100% 0 0);
-	--foreground: oklch(13.71% 0.036 258.53);
+	--background: #e8e9ed;
+	--foreground: #17191c;
 
-	--card: oklch(100% 0 0);
-	--card-foreground: oklch(13.71% 0.036 258.53);
+	--card: #ffffff;
+	--card-foreground: #17191c;
 
-	--popover: oklch(100% 0 0);
-	--popover-foreground: oklch(13.71% 0.036 258.53);
+	--popover: #ffffff;
+	--popover-foreground: #17191c;
 
-	--primary: oklch(20.79% 0.0399 265.73);
-	--primary-foreground: oklch(98.38% 0.0035 247.86);
+	--primary: #1a5fd9;
+	--primary-foreground: #ffffff;
 
-	--secondary: oklch(86.48% 0.0153 248);
-	--secondary-foreground: oklch(20.79% 0.0399 265.73);
+	--secondary: #d5d8dd;
+	--secondary-foreground: #17191c;
 
-	--muted: oklch(94.32% 0.0123 247.96);
-	--muted-foreground: oklch(40.68% 0.0281 257.44);
+	--muted: #dcdfe4;
+	--muted-foreground: #555a62;
 
-	--accent: oklch(91.87% 0.01770618193703561 248.02064625050508);
-	--accent-foreground: oklch(20.79% 0.0399 265.73);
+	--accent: #e4e7ec;
+	--accent-foreground: #17191c;
 
-	--border: oklch(92.9% 0.0126 255.53);
-	--input: oklch(92.56% 0.0133 255.54);
-	--input-invalid: oklch(63.68% 0.2078 25.33);
+	--border: #c9ccd1;
+	--input: #a9aeb6;
+	--input-invalid: #d92d20;
 
-	--destructive: oklch(57.14% 0.2121 27.25);
-	--destructive-foreground: oklch(98.38% 0.0035 247.86);
+	--destructive: #c4281c;
+	--destructive-foreground: #ffffff;
 	/* prefixed with foreground because it should look good on the background */
-	--foreground-destructive: oklch(51.46% 0.1979 16.57);
+	--foreground-destructive: #b42318;
 
-	--ring: oklch(71.07% 0.0351 256.79);
+	--ring: #1a5fd9;
+
+	/* the panel drawing: a metal door frame holding black breakers */
+	--panel: #c9ccd1;
+	--panel-border: #989ea5;
+	--slot-foreground: #4a4f57;
+	--breaker: #22252a;
+	--breaker-hover: #343840;
+	--breaker-foreground: #ffffff;
+	--breaker-muted: #aab0b8;
+	--breaker-size: #ffffff;
+	--breaker-size-foreground: #17191c;
+	--protection: #2e9e5b;
+	--feeder: #e59a17;
 }
 
 .dark {
-	--background: oklch(13.71% 0.036 258.53);
-	--foreground: oklch(98.38% 0.0035 247.86);
+	--background: #15171a;
+	--foreground: #f1f2f4;
 
-	--card: oklch(13.71% 0.036 258.53);
-	--card-foreground: oklch(98.38% 0.0035 247.86);
+	--card: #1e2125;
+	--card-foreground: #f1f2f4;
 
-	--popover: oklch(13.71% 0.036 258.53);
-	--popover-foreground: oklch(98.38% 0.0035 247.86);
+	--popover: #1e2125;
+	--popover-foreground: #f1f2f4;
 
-	--primary: oklch(98.38% 0.0035 247.86);
-	--primary-foreground: oklch(20.79% 0.0399 265.73);
+	--primary: #74a7ff;
+	--primary-foreground: #0d1b33;
 
-	--secondary: oklch(34.74% 0.0295 260.13);
-	--secondary-foreground: oklch(98.38% 0.0035 247.86);
+	--secondary: #363b42;
+	--secondary-foreground: #f1f2f4;
 
-	--muted: oklch(22.6% 0.0267 260.02);
-	--muted-foreground: oklch(71.07% 0.0351 256.79);
+	--muted: #2a2e33;
+	--muted-foreground: #a6acb5;
 
-	--accent: oklch(20.56% 0.022816 260.0464);
-	--accent-foreground: oklch(98.38% 0.0035 247.86);
+	--accent: #2f343a;
+	--accent-foreground: #f1f2f4;
 
-	--border: oklch(28% 0.0369 259.97);
-	--input: oklch(28% 0.0369 259.97);
-	--input-invalid: oklch(39.59% 0.1331 25.72);
+	--border: #363b42;
+	--input: #565c65;
+	--input-invalid: #f97066;
 
-	--destructive: oklch(47.6% 0.159 25.64);
-	--destructive-foreground: oklch(97.1% 0.0127 17.38);
-	/* prefixed with foreground because it should look good on the background */
-	--foreground-destructive: oklch(63.72% 0.2071 21.89);
+	--destructive: #c4281c;
+	--destructive-foreground: #ffffff;
+	--foreground-destructive: #f97066;
 
-	--ring: oklch(65.28% 0.0684 260.07);
+	--ring: #74a7ff;
+
+	--panel: #3a3f46;
+	--panel-border: #626871;
+	--slot-foreground: #c3c8cf;
+	--breaker: #131518;
+	--breaker-hover: #24282d;
+	--breaker-foreground: #f6f7f8;
+	--breaker-muted: #9ba1aa;
+	--breaker-size: #e4e6e9;
+	--breaker-size-foreground: #17191c;
+	--protection: #3fb870;
+	--feeder: #f0a92e;
 }
 
 @theme inline {
@@ -99,6 +123,17 @@
 	--color-input-invalid: var(--input-invalid);
 	--color-destructive-foreground: var(--destructive-foreground);
 	--color-foreground-destructive: var(--foreground-destructive);
+	--color-panel: var(--panel);
+	--color-panel-border: var(--panel-border);
+	--color-slot-foreground: var(--slot-foreground);
+	--color-breaker: var(--breaker);
+	--color-breaker-hover: var(--breaker-hover);
+	--color-breaker-foreground: var(--breaker-foreground);
+	--color-breaker-muted: var(--breaker-muted);
+	--color-breaker-size: var(--breaker-size);
+	--color-breaker-size-foreground: var(--breaker-size-foreground);
+	--color-protection: var(--protection);
+	--color-feeder: var(--feeder);
 }
 
 @theme {
@@ -215,6 +250,6 @@
 	::before,
 	::backdrop,
 	::file-selector-button {
-		border-color: hsl(var(--border));
+		border-color: var(--border);
 	}
 }

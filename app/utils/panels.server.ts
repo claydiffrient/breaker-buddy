@@ -9,6 +9,7 @@
 import { data } from 'react-router'
 import { z } from 'zod'
 import {
+	breakerSlotName,
 	checkFeeder,
 	checkFixtureBreaker,
 	checkLayoutChange,
@@ -391,6 +392,30 @@ async function findFixtureBreaker(userId: string, breakerId: string) {
 	const error = checkFixtureBreaker(breaker.type)
 	if (error) return fail(error, 400)
 	return ok(breaker)
+}
+
+/** Every breaker a fixture could move to: the user's, except feeders. */
+export async function getFixtureBreakerOptions(userId: string) {
+	const breakers = await prisma.breaker.findMany({
+		where: { panel: { ownerId: userId }, type: { not: 'SUBPANEL_FEEDER' } },
+		orderBy: [
+			{ panel: { label: 'asc' } },
+			{ position: 'asc' },
+			{ subPosition: 'asc' },
+		],
+		select: {
+			id: true,
+			label: true,
+			position: true,
+			positionEnd: true,
+			subPosition: true,
+			panel: { select: { label: true } },
+		},
+	})
+	return breakers.map((b) => ({
+		id: b.id,
+		label: `${b.panel.label} · ${breakerSlotName(b)}${b.label ? ` · ${b.label}` : ''}`,
+	}))
 }
 
 export async function createFixture(

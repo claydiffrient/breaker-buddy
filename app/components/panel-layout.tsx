@@ -1,5 +1,10 @@
 import { breakerProtection, isTandem } from '#app/utils/breaker-rules.ts'
 import { cn } from '#app/utils/misc.tsx'
+import {
+	slotKey,
+	slotPlace,
+	type SlotSelection as PanelSlotSelection,
+} from '#app/utils/panel-slots.ts'
 
 export interface Breaker {
 	id: string
@@ -19,33 +24,31 @@ interface Panel {
 	id: string
 	label: string
 	breakerCount: number
-	defaultBreakerSize: number
-	/** Slot numbering: "Odd | Even" (two columns) or "Sequential" (one line) */
+	/** Slot numbering: "Odd | Even" (two lines) or "Sequential" (one line) */
 	layout: string
-	/** How a "Sequential" panel's line is drawn: a row or a column */
+	/** Whether the lines of slots run down the panel or across it */
 	orientation: string
 	breakers: Breaker[]
 }
 
 /** What was clicked: a slot, or one half of a tandem slot. */
-export interface SlotSelection {
-	position: number
-	subPosition: string
-	breaker?: Breaker
-	/** The other half of a tandem slot, when adding the second half */
-	partner?: Breaker
-}
+export type SlotSelection = PanelSlotSelection<Breaker>
 
 interface PanelLayoutProps {
 	panel: Panel
 	/** Leave out for a read-only layout whose slots aren't buttons */
 	onSelect?: (selection: SlotSelection) => void
+	/** The key (see `slotKey`) of the slot that is open for editing */
+	selectedSlot?: string
 	/** Read-only layouts: where a breaker's slot links to, e.g. its details */
 	getBreakerHref?: (breaker: Breaker) => string
 	className?: string
 }
 
-const ROW_HEIGHT = 'h-12'
+/** The id of a slot's element in the drawing, for focus and scrolling. */
+export function slotElementId(key: string) {
+	return `slot-${key}`
+}
 
 function describe(breaker: Breaker | undefined) {
 	if (!breaker) return 'empty'
@@ -60,33 +63,21 @@ function describe(breaker: Breaker | undefined) {
 		.join(', ')
 }
 
-function slotClasses(breaker: Breaker | undefined) {
-	if (!breaker)
-		return 'border-dashed border-gray-500 bg-gray-700/60 text-gray-300'
-	if (breaker.type === 'SUBPANEL_FEEDER') {
-		return 'border-amber-600 bg-amber-500 text-amber-950'
-	}
-	return breaker.isOccupied
-		? 'border-red-600 bg-red-500 text-white'
-		: 'border-gray-600 bg-gray-500 text-white'
-}
-
-function slotHoverClasses(breaker: Breaker | undefined) {
-	if (!breaker) return 'hover:bg-gray-600 focus:ring-gray-500'
-	if (breaker.type === 'SUBPANEL_FEEDER') {
-		return 'hover:bg-amber-400 focus:ring-amber-500'
-	}
-	return breaker.isOccupied
-		? 'hover:bg-red-600 focus:ring-red-500'
-		: 'hover:bg-gray-600 focus:ring-gray-500'
-}
-
+/**
+ * The panel as it looks with its door open: every breaker in its slot, with
+ * its label, size, and a stripe for GFCI/AFCI breakers and subpanel feeders.
+ */
 export function PanelLayout({
 	panel,
 	onSelect,
+	selectedSlot,
 	getBreakerHref,
 	className,
 }: PanelLayoutProps) {
+	const sequential = panel.layout === 'Sequential'
+	// Slots of a horizontal panel run across it, as tall, upright breakers
+	const upright = panel.orientation === 'horizontal'
+
 	// Breakers by the slot they start in, and the slots covered by a 2-pole
 	// breaker's second pole
 	const byStart = new Map<number, Breaker[]>()
@@ -100,171 +91,169 @@ export function PanelLayout({
 			secondPoleOf.set(breaker.positionEnd, breaker)
 		}
 	}
-
-	const sequential = panel.layout === 'Sequential'
-	// The slot a 2-pole breaker's second pole normally takes is drawn joined
-	// to the first: below it in "Odd | Even", next to it in "Sequential"
+	// The slot a 2-pole breaker's second pole normally takes is the next one in
+	// its line, and is drawn joined to the first
 	const joinedEnd = (breaker: Breaker) =>
 		breaker.positionEnd === breaker.position + (sequential ? 1 : 2)
-	// A horizontal "Sequential" panel is one row of tall, upright breakers,
-	// each with its slot number above its label
-	const horizontal = panel.orientation === 'horizontal'
-	const upright = sequential && horizontal
-	const slotHeight = upright ? 'h-full' : ROW_HEIGHT
-	const lines = (top: React.ReactNode, rest: React.ReactNode) =>
-		upright ? (
-			<>
-				<span>{top}</span>
-				<span className="line-clamp-4 wrap-anywhere">{rest}</span>
-			</>
-		) : (
-			<span className="truncate">
-				{top} · {rest}
-			</span>
-		)
 
-	// Odd slots run down the left, even slots down the right
-	const leftPositions: number[] = []
-	const rightPositions: number[] = []
-	for (let i = 1; i <= panel.breakerCount; i++) {
-		;(i % 2 === 1 ? leftPositions : rightPositions).push(i)
-	}
+	const stripeColor = (breaker: Breaker) =>
+		breaker.subpanel
+			? 'bg-feeder'
+			: breakerProtection(breaker)
+				? 'bg-protection'
+				: null
 
-	const slotButton = (
+	const slotElement = (
 		selection: SlotSelection,
 		className: string,
 		content: React.ReactNode,
 	) => {
-		const name = `Slot ${selection.position}${selection.subPosition}`
+		const { breaker } = selection
+		const key = slotKey(selection)
+		const name = `Slot ${key}`
+		const interactive = !!onSelect || !!(breaker && getBreakerHref)
 		const classes = cn(
-			'relative flex min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden rounded border-2 px-1 text-xs font-bold',
-			upright && 'flex-col px-0.5 py-2 text-center',
-			slotClasses(selection.breaker),
+			'relative flex min-w-0 flex-1 overflow-hidden rounded-md text-left text-sm',
+			upright
+				? 'flex-col items-center gap-1 px-1 py-2 text-center'
+				: 'items-center gap-1.5 px-2 py-1 max-sm:text-[0.8125rem] sm:gap-3 sm:px-3',
+			breaker
+				? 'bg-breaker text-breaker-foreground'
+				: 'border-panel-border text-slot-foreground border-2 border-dashed',
+			interactive &&
+				'focus-visible:ring-ring focus-visible:ring-offset-panel transition-colors focus-visible:ring-4 focus-visible:ring-offset-2 focus-visible:outline-none',
+			interactive &&
+				(breaker ? 'hover:bg-breaker-hover' : 'hover:bg-foreground/5'),
+			selectedSlot === key &&
+				'ring-ring ring-offset-panel ring-4 ring-offset-2',
 			className,
+			breaker && stripeColor(breaker) && !upright && 'pl-3 sm:pl-4',
 		)
-		if (!onSelect) {
-			const href =
-				selection.breaker && getBreakerHref
-					? getBreakerHref(selection.breaker)
-					: undefined
-			const inner = (
-				<>
-					<span className="sr-only">{`${name}: ${describe(selection.breaker)}`}</span>
-					<span aria-hidden className="contents">
-						{content}
-					</span>
-				</>
-			)
-			return href ? (
-				<a
-					href={href}
-					className={cn(
-						classes,
-						'focus:ring-2 focus:ring-offset-2 focus:outline-none',
-						slotHoverClasses(selection.breaker),
-					)}
+		if (onSelect) {
+			return (
+				<button
+					key={key}
+					id={slotElementId(key)}
+					type="button"
+					aria-label={`${name}: ${describe(breaker)}`}
+					aria-pressed={selectedSlot === key}
+					title={breaker?.label ?? undefined}
+					onClick={() => onSelect(selection)}
+					className={cn(classes, 'scroll-m-4')}
 				>
-					{inner}
-				</a>
-			) : (
-				<div className={classes}>{inner}</div>
+					{content}
+				</button>
 			)
 		}
-		return (
-			<button
-				type="button"
-				aria-label={`${name}: ${describe(selection.breaker)}`}
-				title={selection.breaker?.label ?? undefined}
-				onClick={() => onSelect(selection)}
-				className={cn(
-					classes,
-					'transition-colors focus:ring-2 focus:ring-offset-2 focus:outline-none',
-					slotHoverClasses(selection.breaker),
-				)}
-			>
-				{content}
-			</button>
+		const inner = (
+			<>
+				<span className="sr-only">{`${name}: ${describe(breaker)}`}</span>
+				<span aria-hidden className="contents">
+					{content}
+				</span>
+			</>
+		)
+		return breaker && getBreakerHref ? (
+			<a key={key} href={getBreakerHref(breaker)} className={classes}>
+				{inner}
+			</a>
+		) : (
+			<div key={key} className={classes}>
+				{inner}
+			</div>
 		)
 	}
 
-	const breakerContent = (breaker: Breaker, slotLabel: string) => {
+	const slotNumber = (label: string, muted: string, narrow: boolean) => (
+		<span
+			className={cn(
+				'shrink-0 text-xs tabular-nums',
+				!upright && !narrow && 'min-w-4 sm:min-w-9 sm:text-sm',
+				muted,
+			)}
+		>
+			{label}
+		</span>
+	)
+
+	/** `narrow` is for half a slot's width, where the size goes on line two. */
+	const breakerContent = (
+		breaker: Breaker,
+		slotLabel: string,
+		narrow = false,
+	) => {
 		const protection = breakerProtection(breaker)
+		const label = breaker.label ?? breaker.subpanel?.label
+		const stripe = stripeColor(breaker)
+		const detail = [
+			narrow ? `${breaker.amperage}A` : null,
+			protection?.short,
+			breaker.subpanel && breaker.label ? `→ ${breaker.subpanel.label}` : null,
+		]
+			.filter(Boolean)
+			.join(' · ')
 		return (
 			<>
-				{lines(
-					slotLabel,
-					<>
-						{onSelect || !breaker.label
-							? `${breaker.amperage}A`
-							: breaker.label}
-						{breaker.subpanel ? ` → ${breaker.subpanel.label}` : ''}
-					</>,
-				)}
-				{protection ? (
+				{stripe ? (
 					<span
-						title={protection.long}
-						className="shrink-0 rounded-sm bg-white/90 px-1 text-[0.625rem] leading-4 text-slate-900"
-					>
-						{protection.short}
-					</span>
+						aria-hidden
+						className={cn(
+							'absolute',
+							upright ? 'inset-x-0 top-0 h-1.5' : 'inset-y-0 left-0 w-1.5',
+							stripe,
+						)}
+					/>
 				) : null}
+				{slotNumber(slotLabel, 'text-breaker-muted', narrow)}
+				<span className={cn('min-w-0 flex-1', upright && 'w-full')}>
+					<span
+						className={cn(
+							'leading-tight font-semibold wrap-break-word hyphens-auto',
+							upright ? 'line-clamp-4 text-xs' : 'line-clamp-2',
+							!label && 'text-breaker-muted font-normal',
+						)}
+					>
+						{label ?? 'Unlabeled'}
+						{breaker.subpanel && !breaker.label ? ' →' : ''}
+					</span>
+					{detail ? (
+						<span
+							className={cn(
+								'text-breaker-muted text-xs leading-tight',
+								upright ? 'line-clamp-2' : 'block truncate',
+							)}
+						>
+							{detail}
+						</span>
+					) : null}
+				</span>
+				{narrow ? null : (
+					<span className="bg-breaker-size text-breaker-size-foreground shrink-0 rounded-sm px-1.5 py-0.5 text-xs font-bold tabular-nums">
+						{breaker.amperage}
+					</span>
+				)}
 			</>
 		)
 	}
+
+	const emptyContent = (slotLabel: string, narrow = false) => (
+		<>
+			{slotNumber(slotLabel, '', narrow)}
+			<span className={cn('leading-tight', upright ? 'text-xs' : 'truncate')}>
+				{onSelect ? (narrow ? 'Add' : 'Add breaker') : 'Empty'}
+			</span>
+		</>
+	)
 
 	const renderSlot = (position: number) => {
 		const starting = byStart.get(position) ?? []
 		const tandems = starting.filter((b) => isTandem(b.type))
 		const whole = starting.find((b) => !isTandem(b.type))
 
-		// Second pole of a breaker that starts in another slot
-		const spanning = secondPoleOf.get(position)
-		if (spanning && !whole && tandems.length === 0) {
-			// Drawn as one element with the slot where the breaker starts
-			if (joinedEnd(spanning)) return null
-			return slotButton(
-				{ position: spanning.position, subPosition: '', breaker: spanning },
-				slotHeight,
-				lines(position, `pole 2 of ${spanning.position}`),
-			)
-		}
-
-		if (tandems.length > 0) {
-			const vertical = tandems[0]!.type === 'TANDEM_VERTICAL'
-			const halves = (['A', 'B'] as const).map((half) => {
-				const breaker = tandems.find((b) => b.subPosition === half)
-				const partner = tandems.find((b) => b.subPosition !== half)
-				return slotButton(
-					{ position, subPosition: half, breaker, partner },
-					'',
-					breaker ? (
-						breakerContent(breaker, `${position}${half}`)
-					) : upright ? (
-						lines(`${position}${half}`, 'empty')
-					) : (
-						<span>{`${position}${half} empty`}</span>
-					),
-				)
-			})
-			return (
-				<div
-					className={cn(
-						'flex min-w-0 flex-1 gap-0.5',
-						slotHeight,
-						vertical ? 'flex-col' : 'flex-row',
-					)}
-				>
-					{halves}
-				</div>
-			)
-		}
-
 		if (whole) {
-			const joined = joinedEnd(whole)
-			return slotButton(
+			return slotElement(
 				{ position, subPosition: '', breaker: whole },
-				// A joined breaker fills its two-slot wrapper
-				joined ? '' : slotHeight,
+				'',
 				breakerContent(
 					whole,
 					whole.positionEnd != null
@@ -274,124 +263,138 @@ export function PanelLayout({
 			)
 		}
 
-		return slotButton(
+		if (tandems.length > 0) {
+			const stacked = tandems[0]!.type === 'TANDEM_VERTICAL'
+			return (
+				<div
+					className={cn(
+						'flex min-w-0 flex-1 gap-1',
+						stacked ? 'flex-col' : 'flex-row',
+					)}
+				>
+					{(['A', 'B'] as const).map((half) => {
+						const breaker = tandems.find((b) => b.subPosition === half)
+						const partner = tandems.find((b) => b.subPosition !== half)
+						const narrow = !stacked || upright
+						return slotElement(
+							{ position, subPosition: half, breaker, partner },
+							cn(
+								stacked && !upright && 'min-h-9',
+								narrow && !upright && 'gap-1.5 px-2 sm:gap-2 sm:px-2',
+							),
+							breaker
+								? breakerContent(breaker, `${position}${half}`, narrow)
+								: emptyContent(`${position}${half}`, narrow),
+						)
+					})}
+				</div>
+			)
+		}
+
+		const spanning = secondPoleOf.get(position)
+		if (spanning) {
+			// Drawn as one element with the slot where the breaker starts
+			if (joinedEnd(spanning)) return null
+			return slotElement(
+				{ position: spanning.position, subPosition: '', breaker: spanning },
+				'',
+				<>
+					{slotNumber(`${position}`, 'text-breaker-muted', false)}
+					<span className="text-breaker-muted min-w-0 leading-tight">
+						Pole 2 of {spanning.position}
+					</span>
+				</>,
+			)
+		}
+
+		return slotElement(
 			{ position, subPosition: '' },
-			slotHeight,
-			upright ? lines(position, 'empty') : <span>{position} · empty</span>,
+			'',
+			emptyContent(`${position}`),
 		)
 	}
 
-	const renderColumn = (positions: number[], side: 'left' | 'right') => (
-		<div className="grid min-w-0 auto-rows-[3rem] gap-2">
-			{positions.map((position) => {
-				const slot = renderSlot(position)
-				if (!slot) return null
-				const tall = (byStart.get(position) ?? []).some(joinedEnd)
-				return (
-					<div
-						key={position}
-						className={cn(
-							'flex min-w-0 items-stretch gap-2',
-							tall && 'row-span-2',
-							side === 'right' && 'flex-row-reverse',
-						)}
-					>
-						{slot}
-						<div className="w-3 shrink-0 rounded-sm bg-blue-600" />
-					</div>
-				)
-			})}
-		</div>
-	)
-
-	// "Sequential": slots 1..N in one row or column, with the bus bar along it
-	const renderLine = () => (
-		<div className={cn(horizontal && 'overflow-x-auto')}>
-			<div
-				className={cn('flex gap-2', horizontal ? 'flex-col' : 'flex-row')}
-				// Narrow screens scroll the row rather than squeeze its slots
-				style={
-					horizontal
-						? { minWidth: `calc(${panel.breakerCount} * 4rem)` }
-						: undefined
-				}
-			>
-				<div
-					className={cn(
-						'grid min-w-0 flex-1 gap-2',
-						upright ? 'auto-rows-[9rem]' : 'auto-rows-[3rem]',
-					)}
-					style={
-						horizontal
-							? {
-									gridTemplateColumns: `repeat(${panel.breakerCount}, minmax(0, 1fr))`,
-								}
-							: undefined
-					}
-				>
-					{Array.from({ length: panel.breakerCount }, (_, i) => i + 1).map(
-						(position) => {
-							const slot = renderSlot(position)
-							if (!slot) return null
-							const joined = (byStart.get(position) ?? []).some(joinedEnd)
-							return (
-								<div
-									key={position}
-									className={cn(
-										'flex min-w-0 items-stretch',
-										joined && (horizontal ? 'col-span-2' : 'row-span-2'),
-									)}
-								>
-									{slot}
-								</div>
-							)
-						},
-					)}
-				</div>
-				<div
-					className={cn(
-						'shrink-0 rounded-sm bg-blue-600',
-						horizontal ? 'h-3' : 'order-first w-3',
-					)}
-				/>
-			</div>
-		</div>
-	)
+	const lineCount = sequential ? 1 : 2
+	const lineLength = Math.ceil(panel.breakerCount / lineCount)
+	// In reading order: all of the first line, then all of the second
+	const positions = Array.from({ length: panel.breakerCount }, (_, i) => i + 1)
+	const ordered = sequential
+		? positions
+		: [
+				...positions.filter((p) => p % 2 === 1),
+				...positions.filter((p) => p % 2 === 0),
+			]
 
 	return (
-		<div className={cn('space-y-4', className)}>
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h3 className="text-muted-foreground text-sm font-medium">
-					Electrical Panel Layout ({panel.breakerCount} slots)
-				</h3>
-				<div className="text-muted-foreground flex flex-wrap items-center gap-4 text-xs">
-					<Legend className="bg-red-500" label="Occupied" />
-					<Legend className="bg-gray-500" label="Not occupied" />
-					<Legend className="bg-amber-500" label="Feeder" />
-					<Legend className="border border-dashed bg-gray-700" label="Empty" />
+		<div
+			className={cn(
+				'border-panel-border bg-panel rounded-xl border-2',
+				!upright && sequential && 'max-w-xl',
+				className,
+			)}
+		>
+			{/* Narrow screens scroll a horizontal panel rather than squeeze it */}
+			<div className={cn('p-2.5 sm:p-4', upright && 'overflow-x-auto')}>
+				<div
+					className={cn(
+						'grid',
+						upright ? 'gap-x-1.5 gap-y-4' : 'gap-x-2.5 gap-y-1.5 sm:gap-x-4',
+					)}
+					style={
+						upright
+							? {
+									gridTemplateColumns: `repeat(${lineLength}, minmax(5rem, 1fr))`,
+									gridAutoRows: 'minmax(9.5rem, auto)',
+								}
+							: {
+									gridTemplateColumns: `repeat(${lineCount}, minmax(0, 1fr))`,
+									gridAutoRows: 'minmax(3rem, auto)',
+								}
+					}
+				>
+					{ordered.map((position) => {
+						const slot = renderSlot(position)
+						if (!slot) return null
+						const { line, index } = slotPlace(position, panel.layout)
+						const span = (byStart.get(position) ?? []).some(joinedEnd) ? 2 : 1
+						const along = `${index} / span ${span}`
+						return (
+							<div
+								key={position}
+								className="flex min-w-0 items-stretch"
+								style={
+									upright
+										? { gridRow: line, gridColumn: along }
+										: { gridColumn: line, gridRow: along }
+								}
+							>
+								{slot}
+							</div>
+						)
+					})}
 				</div>
-			</div>
-
-			{/* Dark background like a real panel; blue strips are the bus bars */}
-			<div className="rounded-lg border-2 border-slate-700 bg-slate-800 p-3 sm:p-6">
-				{sequential ? (
-					renderLine()
-				) : (
-					<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 sm:gap-4">
-						{renderColumn(leftPositions, 'left')}
-						{renderColumn(rightPositions, 'right')}
-					</div>
-				)}
 			</div>
 		</div>
 	)
 }
 
-function Legend({ className, label }: { className: string; label: string }) {
+/** What the stripes on the breakers mean. */
+export function PanelLegend({ className }: { className?: string }) {
 	return (
-		<div className="flex items-center gap-1">
-			<div className={cn('h-3 w-3 rounded-sm', className)} />
-			<span>{label}</span>
-		</div>
+		<ul
+			className={cn(
+				'text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs',
+				className,
+			)}
+		>
+			<li className="flex items-center gap-1.5">
+				<span aria-hidden className="bg-protection h-3 w-1.5 rounded-xs" />
+				GFCI or AFCI
+			</li>
+			<li className="flex items-center gap-1.5">
+				<span aria-hidden className="bg-feeder h-3 w-1.5 rounded-xs" />
+				Feeds another panel
+			</li>
+		</ul>
 	)
 }

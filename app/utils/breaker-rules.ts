@@ -260,7 +260,7 @@ export interface BreakerProtection {
  */
 export function breakerProtection({ gfci, afci }: BreakerProtection) {
 	if (gfci && afci) {
-		return { short: 'DF', long: 'Dual function (GFCI + AFCI)' }
+		return { short: 'GFCI + AFCI', long: 'Dual function (GFCI + AFCI)' }
 	}
 	if (gfci) return { short: 'GFCI', long: 'GFCI' }
 	if (afci) return { short: 'AFCI', long: 'AFCI' }

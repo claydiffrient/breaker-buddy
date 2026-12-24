@@ -122,7 +122,8 @@ model Breaker {
 - `app/components/add-panel-modal.tsx` - Panel creation modal with form
 - `app/components/panel-layout.tsx` - Interactive panel grid visualization
   component
-- `app/components/breaker-modal.tsx` - Breaker creation/editing modal component
+- `app/components/breaker-editor.tsx` - Adds, edits and removes a breaker beside
+  the panel drawing
 
 ### Routes
 
@@ -297,7 +298,7 @@ accomplishments:
 ### 🎯 Key Technical Achievements
 
 - **Database Schema**: Unique position constraint per panel prevents conflicts
-- **Component Architecture**: Reusable PanelLayout and BreakerModal components
+- **Component Architecture**: Reusable PanelLayout and BreakerEditor components
 - **Form Validation**: Server-side validation with Zod schemas
 - **Error Handling**: Proper error states and user feedback
 - **Type Safety**: Full TypeScript integration with Prisma-generated types

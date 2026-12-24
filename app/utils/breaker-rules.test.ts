@@ -241,7 +241,7 @@ describe('breakerProtection', () => {
 		expect(breakerProtection({ gfci: true, afci: false })?.short).toBe('GFCI')
 		expect(breakerProtection({ gfci: false, afci: true })?.short).toBe('AFCI')
 		expect(breakerProtection({ gfci: true, afci: true })).toEqual({
-			short: 'DF',
+			short: 'GFCI + AFCI',
 			long: 'Dual function (GFCI + AFCI)',
 		})
 	})

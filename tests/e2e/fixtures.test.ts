@@ -22,10 +22,9 @@ test('Users can add, rename, move and delete fixtures', async ({
 		include: { breakers: { orderBy: { position: 'asc' } } },
 	})
 	const [kitchen, porch] = panel.breakers
-	await page.goto(`/users/${user.username}/panels/${panel.id}`)
-
-	// From the panel page to the breaker's fixtures
-	await page.getByRole('link', { name: 'Fixtures (0) →' }).first().click()
+	await page.goto(
+		`/users/${user.username}/panels/${panel.id}/breakers/${kitchen!.id}`,
+	)
 	await expect(
 		page.getByRole('heading', { name: 'Slot 1 · Kitchen' }),
 	).toBeVisible()
@@ -70,6 +69,49 @@ test('Users can add, rename, move and delete fixtures', async ({
 	expect(await prisma.fixture.count({ where: { breakerId: porch!.id } })).toBe(
 		0,
 	)
+})
+
+test('Users can list what a breaker powers beside the panel', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: { create: { position: 1, amperage: 20, label: 'Kitchen' } },
+		},
+		include: { breakers: true },
+	})
+	await page.goto(`/users/${user.username}/panels/${panel.id}?slot=1`)
+	const pane = page.getByRole('complementary', { name: 'Selected slot' })
+
+	// Several in a row, without leaving the keyboard
+	const add = pane.getByRole('textbox', { name: 'Add something it powers' })
+	for (const name of ['Fridge', 'Disposal']) {
+		await add.fill(name)
+		await add.press('Enter')
+		await expect(
+			pane.getByRole('button', { name: `Edit ${name}` }),
+		).toBeVisible()
+		await expect(add).toHaveValue('')
+		await expect(add).toBeFocused()
+	}
+
+	await pane.getByRole('button', { name: 'Delete Fridge' }).click()
+	await page
+		.getByRole('dialog', { name: 'Delete Fixture' })
+		.getByRole('button', { name: 'Delete Fixture' })
+		.click()
+	await expect(pane.getByText('Fridge')).toHaveCount(0)
+	expect(
+		await prisma.fixture.findMany({
+			where: { breakerId: panel.breakers[0]!.id },
+			select: { name: true },
+		}),
+	).toEqual([{ name: 'Disposal' }])
 })
 
 test('Fixtures cannot go on a feeder or on another user’s breaker', async ({

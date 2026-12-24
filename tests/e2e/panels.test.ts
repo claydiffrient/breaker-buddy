@@ -1,3 +1,4 @@
+import { type Page } from '@playwright/test'
 import { prisma } from '#app/utils/db.server.ts'
 import {
 	createPanel,
@@ -23,6 +24,21 @@ const test = base.extend<{
 		await prisma.user.deleteMany({ where: { id: { in: ids } } })
 	},
 })
+
+/** The pane beside the panel drawing, which edits the slot picked in it */
+function selectedSlot(page: Page) {
+	return page.getByRole('complementary', { name: 'Selected slot' })
+}
+
+async function removeBreaker(page: Page) {
+	await selectedSlot(page)
+		.getByRole('button', { name: 'Remove breaker' })
+		.click()
+	await page
+		.getByRole('dialog', { name: 'Remove this breaker?' })
+		.getByRole('button', { name: 'Remove breaker' })
+		.click()
+}
 
 test('Users can create a panel', async ({ page, login }) => {
 	const user = await login()
@@ -67,13 +83,11 @@ test('Users can mark a breaker as GFCI, AFCI or dual function', async ({
 	await page.goto(`/users/${user.username}/panels/${panel.id}`)
 
 	await page.getByRole('button', { name: 'Slot 1: empty' }).click()
-	const addDialog = page.getByRole('dialog', { name: 'Add Breaker · Slot 1' })
-	await addDialog
-		.getByRole('textbox', { name: /breaker label/i })
-		.fill('Bathroom')
-	await addDialog.getByRole('checkbox', { name: 'GFCI' }).check()
-	await addDialog.getByRole('button', { name: /add breaker/i }).click()
-	await expect(addDialog).toBeHidden()
+	const pane = selectedSlot(page)
+	await pane.getByRole('textbox', { name: 'Label' }).fill('Bathroom')
+	await pane.getByRole('checkbox', { name: 'GFCI' }).check()
+	await pane.getByRole('button', { name: 'Add breaker' }).click()
+	await expect(pane.getByRole('status')).toHaveText('Breaker added')
 
 	const slot = page.getByRole('button', { name: /^Slot 1: / })
 	await expect(slot).toHaveAccessibleName(
@@ -90,17 +104,12 @@ test('Users can mark a breaker as GFCI, AFCI or dual function', async ({
 		.toEqual({ gfci: true, afci: false })
 
 	// Adding AFCI makes it a dual-function breaker
-	await slot.click()
-	const editDialog = page.getByRole('dialog', { name: /edit breaker/i })
-	await expect(editDialog.getByRole('checkbox', { name: 'GFCI' })).toBeChecked()
-	await editDialog.getByRole('checkbox', { name: 'AFCI' }).check()
-	await editDialog.getByRole('button', { name: /update breaker/i }).click()
-	await expect(editDialog).toBeHidden()
+	await expect(pane.getByRole('checkbox', { name: 'GFCI' })).toBeChecked()
+	await pane.getByRole('checkbox', { name: 'AFCI' }).check()
+	await pane.getByRole('button', { name: 'Save' }).click()
+	await expect(pane.getByRole('status')).toHaveText('Saved')
 
-	await expect(slot).toContainText('DF')
-	await expect(
-		page.getByText(/20A · Dual function \(GFCI \+ AFCI\)/),
-	).toBeVisible()
+	await expect(slot).toContainText('GFCI + AFCI')
 	await expect
 		.poll(() =>
 			prisma.breaker.findFirst({
@@ -150,15 +159,12 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 
 	// Add a breaker in slot 1
 	await page.getByRole('button', { name: 'Slot 1: empty' }).click()
-	const addDialog = page.getByRole('dialog', {
-		name: 'Add Breaker · Slot 1',
-	})
-	await addDialog
-		.getByRole('textbox', { name: /breaker label/i })
-		.fill('Kitchen Outlets')
-	await addDialog.getByRole('checkbox', { name: /occupied/i }).check()
-	await addDialog.getByRole('button', { name: /add breaker/i }).click()
-	await expect(addDialog).toBeHidden()
+	const pane = selectedSlot(page)
+	await expect(pane.getByRole('textbox', { name: 'Label' })).toBeFocused()
+	await page.keyboard.type('Kitchen Outlets')
+	await pane.getByRole('checkbox', { name: /occupied/i }).check()
+	await pane.getByRole('button', { name: 'Add breaker' }).click()
+	await expect(pane.getByRole('status')).toHaveText('Breaker added')
 
 	await expect
 		.poll(() =>
@@ -169,18 +175,16 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 		)
 		.toEqual({ label: 'Kitchen Outlets', isOccupied: true })
 
-	// Edit it
-	await page
-		.getByRole('button', { name: 'Slot 1: 20A, Kitchen Outlets, occupied' })
-		.click()
-	const editDialog = page.getByRole('dialog', {
-		name: 'Edit Breaker · Slot 1',
-	})
-	await editDialog
-		.getByRole('textbox', { name: /breaker label/i })
-		.fill('Kitchen Lights')
-	await editDialog.getByRole('button', { name: /update breaker/i }).click()
-	await expect(editDialog).toBeHidden()
+	// The slot stays open; pressing Enter in the label saves
+	await expect(
+		page.getByRole('button', {
+			name: 'Slot 1: 20A, Kitchen Outlets, occupied',
+		}),
+	).toHaveAttribute('aria-pressed', 'true')
+	const label = pane.getByRole('textbox', { name: 'Label' })
+	await label.fill('Kitchen Lights')
+	await label.press('Enter')
+	await expect(pane.getByRole('status')).toHaveText('Saved')
 
 	await expect
 		.poll(async () => {
@@ -192,10 +196,9 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 		})
 		.toBe('Kitchen Lights')
 
-	// Remove it
-	await page.getByRole('button', { name: /^Slot 1: .*Kitchen Lights/ }).click()
-	await page.getByRole('button', { name: /remove breaker/i }).click()
-	await expect(editDialog).toBeHidden()
+	await removeBreaker(page)
+	await expect(pane.getByRole('status')).toHaveText('Breaker removed')
+	await expect(pane.getByRole('heading', { name: 'Add breaker' })).toBeVisible()
 
 	await expect
 		.poll(() => prisma.breaker.count({ where: { panelId: panel.id } }))
@@ -216,12 +219,62 @@ test('Users can remove a breaker that is not marked occupied', async ({
 	await page.goto(`/users/${user.username}/panels/${panel.id}`)
 
 	await page.getByRole('button', { name: 'Slot 2: 30A, not occupied' }).click()
-	await page.getByRole('button', { name: /remove breaker/i }).click()
-	await expect(page.getByRole('dialog')).toBeHidden()
+	const pane = selectedSlot(page)
+	await removeBreaker(page)
+	await expect(pane.getByRole('status')).toHaveText('Breaker removed')
 
 	await expect
 		.poll(() => prisma.breaker.count({ where: { panelId: panel.id } }))
 		.toBe(0)
+})
+
+test('Pressing Enter in the breaker form saves it, and removing asks first', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: {
+				create: {
+					position: 1,
+					amperage: 20,
+					label: 'Kitchen',
+					fixtures: { create: [{ name: 'Fridge' }, { name: 'Kettle' }] },
+				},
+			},
+		},
+	})
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	await page.getByRole('button', { name: /^Slot 1: / }).click()
+	const pane = selectedSlot(page)
+	const label = pane.getByRole('textbox', { name: 'Label' })
+	await label.fill('Kitchen Outlets')
+	await label.press('Enter')
+	await expect(
+		page.getByRole('button', { name: /^Slot 1: .*Kitchen Outlets/ }),
+	).toBeVisible()
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: panel.id },
+			select: { label: true, _count: { select: { fixtures: true } } },
+		}),
+	).toEqual([{ label: 'Kitchen Outlets', _count: { fixtures: 2 } }])
+
+	// Removing says what goes with the breaker, and can be backed out of
+	await pane.getByRole('button', { name: 'Remove breaker' }).click()
+	const confirm = page.getByRole('dialog', { name: 'Remove this breaker?' })
+	await expect(confirm).toContainText(
+		'This deletes Slot 1 · Kitchen Outlets and its 2 fixtures.',
+	)
+	await confirm.getByRole('button', { name: 'Keep breaker' }).click()
+	await expect(confirm).toBeHidden()
+	await expect(pane).toBeVisible()
+	expect(await prisma.breaker.count({ where: { panelId: panel.id } })).toBe(1)
 })
 
 test('Breaker positions must fall within the panel', async ({
@@ -395,12 +448,7 @@ test('The panel page shows its details, slots, and breakers', async ({
 	await expect(
 		page.getByRole('heading', { name: 'Basement Panel' }),
 	).toBeVisible()
-	const info = page
-		.getByRole('heading', { name: 'Panel Information' })
-		.locator('..')
-	await expect(info).toContainText('horizontal')
-	await expect(info).toContainText('150 amps')
-	await expect(info).toContainText('15 amps')
+	await expect(page.getByText('150A · 6 slots free')).toBeVisible()
 
 	// Every slot is rendered, filled or empty
 	await expect(page.getByRole('button', { name: /^Slot \d+:/ })).toHaveCount(8)
@@ -414,12 +462,100 @@ test('The panel page shows its details, slots, and breakers', async ({
 		page.getByRole('button', { name: 'Slot 8: empty' }),
 	).toBeVisible()
 
-	// The breaker list is sorted by position
-	const list = page.getByRole('heading', { name: 'Breakers' }).locator('..')
-	await expect(list.getByRole('listitem')).toHaveText([
-		/Slot 1.*15A · Not occupied/,
-		/Slot 3 · Dryer.*30A · Occupied/,
-	])
+	// Each breaker shows its label and size
+	await expect(page.getByRole('button', { name: /^Slot 3:/ })).toHaveText(
+		/Dryer.*30/,
+	)
+})
+
+test('Slots can be opened by link, keyboard and pointer', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: {
+				create: [
+					{
+						position: 1,
+						positionEnd: 3,
+						poles: 2,
+						type: 'DOUBLE_POLE',
+						amperage: 30,
+						label: 'Dryer',
+					},
+					{ position: 2, amperage: 15, label: 'Porch' },
+				],
+			},
+		},
+	})
+	const path = `/users/${user.username}/panels/${panel.id}`
+	const pane = selectedSlot(page)
+
+	// Either slot of a 2-pole breaker opens it
+	await page.goto(`${path}?slot=3`)
+	await expect(pane.getByRole('heading', { name: 'Dryer' })).toBeVisible()
+	await expect(pane.getByText('Slots 1–3')).toBeVisible()
+
+	// Picking another slot replaces it; Escape closes the pane and returns focus
+	const porch = page.getByRole('button', { name: /^Slot 2:/ })
+	await porch.click()
+	await expect(pane.getByRole('heading', { name: 'Porch' })).toBeVisible()
+	await expect(page).toHaveURL(`${path}?slot=2`)
+	await page.keyboard.press('Escape')
+	await expect(page).toHaveURL(path)
+	await expect(porch).toBeFocused()
+
+	// Unsaved changes aren't dropped without asking
+	await porch.click()
+	await pane.getByRole('textbox', { name: 'Label' }).fill('Back porch')
+	page.once('dialog', (dialog) => dialog.dismiss())
+	await page.getByRole('button', { name: /^Slot 1:/ }).click()
+	await expect(pane.getByRole('textbox', { name: 'Label' })).toHaveValue(
+		'Back porch',
+	)
+	page.once('dialog', (dialog) => dialog.accept())
+	await page.getByRole('button', { name: /^Slot 1:/ }).click()
+	await expect(pane.getByRole('heading', { name: 'Dryer' })).toBeVisible()
+
+	// A slot that isn't in the panel opens nothing
+	await page.goto(`${path}?slot=99`)
+	await expect(pane.getByText(/^Pick a breaker/)).toBeVisible()
+})
+
+test('On a phone, the picked slot stays visible above the editing pane', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			orientation: 'vertical',
+			breakerCount: 20,
+			ownerId: user.id,
+		},
+	})
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	const slot = page.getByRole('button', { name: 'Slot 19: empty' })
+	await slot.click()
+	const pane = selectedSlot(page)
+	await expect(pane.getByRole('heading', { name: 'Add breaker' })).toBeVisible()
+	await expect
+		.poll(async () => {
+			const [slotBox, paneBox] = await Promise.all([
+				slot.boundingBox(),
+				pane.boundingBox(),
+			])
+			return slotBox!.y >= 0 && slotBox!.y + slotBox!.height <= paneBox!.y
+		})
+		.toBe(true)
 })
 
 test('The add panel form shows validation errors', async ({ page, login }) => {
@@ -785,43 +921,38 @@ test('Users can add double-pole, tandem and feeder breakers', async ({
 	])
 	await page.goto(`/users/${user.username}/panels/${main.id}`)
 
+	const pane = selectedSlot(page)
 	const addBreaker = async (slot: string, type: string) => {
 		await page.getByRole('button', { name: `Slot ${slot}: empty` }).click()
-		const dialog = page.getByRole('dialog', { name: /^Add Breaker/ })
-		await dialog.getByRole('combobox', { name: 'Breaker Type' }).click()
+		await pane.getByRole('combobox', { name: 'Breaker type' }).click()
 		await page.getByRole('option', { name: type }).click()
-		return dialog
+	}
+	const submit = async () => {
+		await pane.getByRole('button', { name: 'Add breaker' }).click()
+		await expect(pane.getByRole('status')).toHaveText('Breaker added')
 	}
 
 	// Double pole in slot 1 also takes slot 3, the slot below it
-	let dialog = await addBreaker('1', 'Double pole')
-	await expect(dialog.getByRole('heading')).toHaveText(
-		'Add Breaker · Slots 1–3',
-	)
-	await dialog.getByRole('button', { name: /add breaker/i }).click()
-	await expect(dialog).toBeHidden()
+	await addBreaker('1', 'Double pole')
+	await expect(pane.getByText('Slots 1–3')).toBeVisible()
+	await submit()
 	await expect(page.getByRole('button', { name: 'Slot 3: empty' })).toHaveCount(
 		0,
 	)
 
 	// Tandem: add half A, then the empty B half beside it
-	dialog = await addBreaker('5', 'Tandem (side by side)')
-	await dialog.getByRole('button', { name: /add breaker/i }).click()
-	await expect(dialog).toBeHidden()
+	await addBreaker('5', 'Tandem (side by side)')
+	await submit()
 	await page.getByRole('button', { name: 'Slot 5B: empty' }).click()
-	await page
-		.getByRole('dialog', { name: 'Add Breaker · Slot 5B' })
-		.getByRole('button', { name: /add breaker/i })
-		.click()
-	await expect(page.getByRole('dialog')).toBeHidden()
+	await expect(pane.getByText('Slot 5B')).toBeVisible()
+	await submit()
 
 	// Feeder in slot 2 feeds the garage panel
-	dialog = await addBreaker('2', 'Subpanel feeder')
-	await expect(
-		dialog.getByRole('combobox', { name: 'Feeds Panel' }),
-	).toHaveText('Garage')
-	await dialog.getByRole('button', { name: /add breaker/i }).click()
-	await expect(dialog).toBeHidden()
+	await addBreaker('2', 'Subpanel feeder')
+	await expect(pane.getByRole('combobox', { name: 'Feeds panel' })).toHaveText(
+		'Garage',
+	)
+	await submit()
 
 	await expect
 		.poll(() =>
