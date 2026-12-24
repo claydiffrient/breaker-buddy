@@ -26,7 +26,8 @@ test('Owners can share a panel that anyone can view without signing in', async (
 						position: 1,
 						amperage: 20,
 						label: 'Kitchen counter',
-						isOccupied: true,
+						// Its fixtures make it in use, whatever the flag says
+						isOccupied: false,
 						fixtures: {
 							create: [{ name: 'Toaster outlet' }, { name: 'Coffee maker' }],
 						},
@@ -58,6 +59,9 @@ test('Owners can share a panel that anyone can view without signing in', async (
 		await expect(visitorPage.getByText('Garage, north wall')).toBeVisible()
 		await expect(visitorPage.getByText('Toaster outlet')).toBeVisible()
 		await expect(visitorPage.getByText('Coffee maker')).toBeVisible()
+		await expect(
+			visitorPage.getByRole('listitem').filter({ hasText: 'Kitchen counter' }),
+		).not.toContainText('Not in use')
 		await expect(visitorPage.getByText(user.username)).toHaveCount(0)
 
 		// Searching narrows the breaker list
@@ -71,6 +75,15 @@ test('Owners can share a panel that anyone can view without signing in', async (
 		await expect(
 			breakers.getByText('Kitchen counter', { exact: true }),
 		).toHaveCount(0)
+
+		// Tapping a slot the search has hidden still shows its breaker
+		await visitorPage.getByRole('link', { name: /^Slot 1: / }).click()
+		const kitchen = breakers
+			.getByRole('listitem')
+			.filter({ hasText: 'Kitchen counter' })
+		await expect(kitchen).toBeInViewport()
+		await expect(kitchen).toHaveId(/^breaker-/)
+		expect(new URL(visitorPage.url()).hash).toMatch(/^#breaker-/)
 
 		// Visitors can't change anything
 		const post = await visitorPage.request.post(

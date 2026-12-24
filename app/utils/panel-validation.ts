@@ -2,15 +2,19 @@ import { z } from 'zod'
 import { BREAKER_TYPES } from './breaker-rules.ts'
 
 export const ORIENTATIONS = ['vertical', 'horizontal'] as const
-export const ROW_COUNTS = [1, 2] as const
-export const BREAKER_COUNTS = [
-	2, 4, 6, 8, 10, 12, 16, 20, 24, 30, 40, 42,
-] as const
+export const BREAKER_COUNT_MAX = 100
 export const LAYOUTS = ['Odd | Even', 'Sequential'] as const
-export const PANEL_AMPERAGES = [100, 125, 150, 200, 225, 400] as const
-export const DEFAULT_BREAKER_SIZES = [15, 20, 25, 30, 40, 50, 60] as const
+// Standard ratings (NEC 240.6) in the range homes use
+export const PANEL_AMPERAGES = [
+	30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 225, 300, 320, 400,
+	600,
+] as const
+export const DEFAULT_BREAKER_SIZES = [
+	10, 15, 20, 25, 30, 35, 40, 45, 50, 60,
+] as const
 export const BREAKER_AMPERAGES = [
-	15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200,
+	10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175,
+	200, 225,
 ] as const
 
 export const PANEL_LABEL_MAX = 100
@@ -22,6 +26,8 @@ function oneOf<T extends number>(values: readonly T[], message: string) {
 		.number({ error: message })
 		.refine((value): value is T => values.includes(value as T), { message })
 }
+
+const BREAKER_COUNT_MESSAGE = `Enter a whole number from 1 to ${BREAKER_COUNT_MAX}`
 
 export const PanelSchema = z.object({
 	label: z
@@ -39,8 +45,11 @@ export const PanelSchema = z.object({
 		.optional()
 		.transform((value) => value ?? ''),
 	orientation: z.enum(ORIENTATIONS, { error: 'Choose an orientation' }),
-	rows: oneOf(ROW_COUNTS, 'Choose 1 or 2 rows'),
-	breakerCount: oneOf(BREAKER_COUNTS, 'Choose a breaker count'),
+	breakerCount: z.coerce
+		.number({ error: BREAKER_COUNT_MESSAGE })
+		.int(BREAKER_COUNT_MESSAGE)
+		.min(1, BREAKER_COUNT_MESSAGE)
+		.max(BREAKER_COUNT_MAX, BREAKER_COUNT_MESSAGE),
 	layout: z.enum(LAYOUTS, { error: 'Choose a layout' }),
 	panelAmperage: oneOf(PANEL_AMPERAGES, 'Choose a panel amperage'),
 	defaultBreakerSize: oneOf(
@@ -60,7 +69,7 @@ const breakerFields = {
 		.optional()
 		.transform((value) => value || null),
 	amperage: oneOf(BREAKER_AMPERAGES, 'Choose an amperage'),
-	isOccupied: z.boolean().default(false),
+	isOccupied: z.boolean().default(true),
 	gfci: z.boolean().default(false),
 	afci: z.boolean().default(false),
 	type: z

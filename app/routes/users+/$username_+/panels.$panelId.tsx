@@ -15,6 +15,7 @@ import {
 	BREAKER_TYPE_LABELS,
 	breakerProtection,
 	isBreakerType,
+	isInUse,
 	occupiedSlots,
 } from '#app/utils/breaker-rules.ts'
 import { prisma } from '#app/utils/db.server.ts'
@@ -227,7 +228,6 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						<h2 className="mb-4 text-lg font-semibold">Panel Information</h2>
 						<dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-1">
 							<Info label="Orientation" value={panel.orientation} capitalize />
-							<Info label="Rows" value={panel.rows} />
 							<Info label="Slots" value={panel.breakerCount} />
 							<Info label="Layout" value={panel.layout} />
 							<Info
@@ -288,7 +288,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 												? BREAKER_TYPE_LABELS[breaker.type]
 												: breaker.type}{' '}
 											· {breaker.amperage}A{withProtection(breaker)} ·{' '}
-											{breaker.isOccupied ? 'Occupied' : 'Not occupied'}
+											{isInUse(breaker) ? 'In use' : 'Not in use'}
 											{breaker.type === 'SUBPANEL_FEEDER'
 												? ''
 												: ` · ${breaker.fixtures.length} fixture${breaker.fixtures.length !== 1 ? 's' : ''}`}

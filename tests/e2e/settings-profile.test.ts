@@ -1,9 +1,16 @@
+import { readFile } from 'node:fs/promises'
 import { invariant } from '@epic-web/invariant'
 import { faker } from '@faker-js/faker'
 import { verifyUserPassword } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { readEmail } from '#tests/mocks/utils.ts'
-import { expect, test, createUser, waitFor } from '#tests/playwright-utils.ts'
+import {
+	createPanel,
+	createUser,
+	expect,
+	test,
+	waitFor,
+} from '#tests/playwright-utils.ts'
 
 const CODE_REGEX = /Here's your verification code: (?<code>[\d\w]+)/
 
@@ -163,5 +170,60 @@ test('Users can change their email address', async ({ page, login }) => {
 	const noticeEmail = await waitFor(() => readEmail(preUpdateUser.email), {
 		errorMessage: 'Notice email was not sent',
 	})
-	expect(noticeEmail.subject).toContain('changed')
+	expect(noticeEmail.subject).toBe('Your Breaker Buddy email has been changed')
+})
+
+test('Downloaded data includes panels, breakers and fixtures', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	await prisma.panel.create({
+		data: {
+			...createPanel(),
+			label: 'Main Panel',
+			ownerId: user.id,
+			breakers: {
+				create: {
+					position: 1,
+					amperage: 20,
+					label: 'Kitchen',
+					fixtures: { create: { name: 'Fridge' } },
+				},
+			},
+		},
+	})
+
+	await page.goto('/settings/profile')
+	const downloading = page.waitForEvent('download')
+	await page.getByRole('link', { name: /download your data/i }).click()
+	const download = await downloading
+	expect(download.suggestedFilename()).toBe('breaker-buddy-data.json')
+
+	const { user: exported }: any = JSON.parse(
+		await readFile(await download.path(), 'utf8'),
+	)
+	expect(exported.panels).toMatchObject([
+		{
+			label: 'Main Panel',
+			breakers: [{ label: 'Kitchen', fixtures: [{ name: 'Fridge' }] }],
+		},
+	])
+	expect(exported.password).toBeUndefined()
+})
+
+test('The user list shows and searches users', async ({ page, login }) => {
+	const user = await login()
+	await page.goto('/users')
+	await expect(
+		page.getByRole('heading', { name: 'Breaker Buddy Users' }),
+	).toBeVisible()
+
+	await page.goto(`/users?search=${user.username}`)
+	await expect(
+		page.getByRole('main').getByRole('link', { name: user.username }),
+	).toBeVisible()
+
+	await page.goto('/users?search=no-such-user-here')
+	await expect(page.getByText('No users found')).toBeVisible()
 })

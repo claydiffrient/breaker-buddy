@@ -40,14 +40,15 @@ cp .env.production.example .env.production
 nano .env.production
 ```
 
-| Variable                                                          | Required | Notes                                                          |
-| ----------------------------------------------------------------- | -------- | -------------------------------------------------------------- |
-| `SESSION_SECRET`                                                  | yes      | Signs session cookies. Changing it logs everyone out.          |
-| `HONEYPOT_SECRET`                                                 | yes      | Signs the spam honeypot field.                                 |
-| `RESEND_API_KEY`                                                  | no       | Without it, emails (with their codes) are printed to the logs. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | no       | GitHub login. Leave unset to hide it.                          |
-| `SENTRY_DSN`                                                      | no       | Error reporting.                                               |
-| `AWS_*`, `BUCKET_NAME`                                            | no       | S3-compatible storage for uploads. Unset means local disk.     |
+| Variable                                                          | Required | Notes                                                                                                                                            |
+| ----------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SESSION_SECRET`                                                  | yes      | Signs session cookies. Changing it logs everyone out.                                                                                            |
+| `HONEYPOT_SECRET`                                                 | yes      | Signs the spam honeypot field.                                                                                                                   |
+| `RESEND_API_KEY`                                                  | no       | Without it, emails (with their codes) are printed to the logs.                                                                                   |
+| `EMAIL_FROM`                                                      | no       | Sender for emails, on a domain verified in Resend. Unset uses `onboarding@resend.dev`, which only delivers to your Resend account's own address. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | no       | GitHub login. Leave unset to hide it.                                                                                                            |
+| `SENTRY_DSN`                                                      | no       | Error reporting.                                                                                                                                 |
+| `AWS_*`, `BUCKET_NAME`                                            | no       | S3-compatible storage for uploads. Unset means local disk.                                                                                       |
 
 The image sets the database paths, `PORT` and `NODE_ENV` itself; you don't need
 to.
@@ -199,7 +200,7 @@ docker compose exec breaker-buddy node server-build/import-breakers-local.js --u
 
 That is a dry run: it lists what it would create, and every default it would
 fill in for panel settings breakers.local didn't have (slot count, orientation,
-rows, layout, panel amperage, default breaker size). Fix those panels in the app
+layout, panel amperage, default breaker size). Fix those panels in the app
 afterwards. Add `--write` to apply it in one transaction. Running it again skips
 everything already imported. Delete `data/import-breakers-local.db` when you're
 done.

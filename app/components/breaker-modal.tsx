@@ -223,13 +223,18 @@ export function BreakerModal({
 						</div>
 					</fieldset>
 
-					<div className="pb-4">
-						<Checkbox
-							name="isOccupied"
-							label="Mark as occupied"
-							defaultChecked={breaker?.isOccupied ?? false}
-						/>
-					</div>
+					{type === 'SUBPANEL_FEEDER' || fixtureCount > 0 ? (
+						// What it supplies already makes it in use
+						<input type="hidden" name="isOccupied" value="on" />
+					) : (
+						<div className="pb-4">
+							<Checkbox
+								name="isOccupied"
+								label="In use (clear for a spare)"
+								defaultChecked={breaker?.isOccupied ?? true}
+							/>
+						</div>
+					)}
 
 					{breakerHref && breaker?.type !== 'SUBPANEL_FEEDER' ? (
 						<Link
