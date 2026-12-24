@@ -44,6 +44,8 @@ interface BreakerModalProps {
 	subpanelOptions: SubpanelOption[]
 	/** The breaker's own page, where its fixtures are managed */
 	breakerHref?: string
+	/** Fixtures on the breaker, which removing it deletes too */
+	fixtureCount?: number
 }
 
 const amperageOptions = BREAKER_AMPERAGES.map((amps) => ({
@@ -69,6 +71,7 @@ export function BreakerModal({
 	panelLayout,
 	subpanelOptions,
 	breakerHref,
+	fixtureCount = 0,
 }: BreakerModalProps) {
 	const { breaker, partner, position } = selection
 	const isEditing = !!breaker
@@ -77,6 +80,7 @@ export function BreakerModal({
 	const [type, setType] = useState<string>(
 		breaker?.type ?? partner?.type ?? 'SINGLE_POLE',
 	)
+	const [confirmingRemove, setConfirmingRemove] = useState(false)
 	const pendingIntent =
 		fetcher.state === 'idle' ? undefined : fetcher.formData?.get('intent')
 
@@ -245,18 +249,18 @@ export function BreakerModal({
 					/>
 
 					<DialogFooter className="gap-2">
+						{/* Never a submit button: pressing Enter in a field runs the
+						    form's first one */}
 						{isEditing && (
-							<StatusButton
-								type="submit"
-								name="intent"
-								value="delete"
+							<Button
+								type="button"
 								variant="destructive"
 								size="sm"
-								status={pendingIntent === 'delete' ? 'pending' : 'idle'}
+								onClick={() => setConfirmingRemove(true)}
 								disabled={fetcher.state !== 'idle'}
 							>
 								Remove Breaker
-							</StatusButton>
+							</Button>
 						)}
 						<Button
 							type="button"
@@ -280,9 +284,56 @@ export function BreakerModal({
 						</StatusButton>
 					</DialogFooter>
 				</fetcher.Form>
+
+				{breaker ? (
+					<Dialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
+						<DialogContent className="sm:max-w-[400px]">
+							<DialogHeader>
+								<DialogTitle>Remove this breaker?</DialogTitle>
+								<DialogDescription>
+									{removalWarning(breaker, fixtureCount)}
+								</DialogDescription>
+							</DialogHeader>
+							<ErrorList errors={result?.formErrors} />
+							<fetcher.Form method="post">
+								<input type="hidden" name="breakerId" value={breaker.id} />
+								<DialogFooter className="gap-2">
+									<Button
+										type="button"
+										variant="outline"
+										onClick={() => setConfirmingRemove(false)}
+									>
+										Keep Breaker
+									</Button>
+									<StatusButton
+										type="submit"
+										name="intent"
+										value="delete"
+										variant="destructive"
+										status={pendingIntent === 'delete' ? 'pending' : 'idle'}
+										disabled={fetcher.state !== 'idle'}
+									>
+										Remove Breaker
+									</StatusButton>
+								</DialogFooter>
+							</fetcher.Form>
+						</DialogContent>
+					</Dialog>
+				) : null}
 			</DialogContent>
 		</Dialog>
 	)
+}
+
+function removalWarning(breaker: Breaker, fixtureCount: number) {
+	const name = breaker.label
+		? `${slotName(breaker)} · ${breaker.label}`
+		: slotName(breaker)
+	const fixtures =
+		fixtureCount > 0
+			? ` and its ${fixtureCount} fixture${fixtureCount === 1 ? '' : 's'}`
+			: ''
+	return `This deletes ${name}${fixtures}. This can’t be undone.`
 }
 
 function Checkbox({

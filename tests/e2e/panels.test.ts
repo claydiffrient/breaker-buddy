@@ -195,6 +195,10 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 	// Remove it
 	await page.getByRole('button', { name: /^Slot 1: .*Kitchen Lights/ }).click()
 	await page.getByRole('button', { name: /remove breaker/i }).click()
+	await page
+		.getByRole('dialog', { name: 'Remove this breaker?' })
+		.getByRole('button', { name: /remove breaker/i })
+		.click()
 	await expect(editDialog).toBeHidden()
 
 	await expect
@@ -217,11 +221,66 @@ test('Users can remove a breaker that is not marked occupied', async ({
 
 	await page.getByRole('button', { name: 'Slot 2: 30A, not occupied' }).click()
 	await page.getByRole('button', { name: /remove breaker/i }).click()
+	await page
+		.getByRole('dialog', { name: 'Remove this breaker?' })
+		.getByRole('button', { name: /remove breaker/i })
+		.click()
 	await expect(page.getByRole('dialog')).toBeHidden()
 
 	await expect
 		.poll(() => prisma.breaker.count({ where: { panelId: panel.id } }))
 		.toBe(0)
+})
+
+test('Pressing Enter in the breaker form saves it, and removing asks first', async ({
+	page,
+	login,
+}) => {
+	const user = await login()
+	const panel = await prisma.panel.create({
+		data: {
+			...createPanel(),
+			breakerCount: 20,
+			ownerId: user.id,
+			breakers: {
+				create: {
+					position: 1,
+					amperage: 20,
+					label: 'Kitchen',
+					fixtures: { create: [{ name: 'Fridge' }, { name: 'Kettle' }] },
+				},
+			},
+		},
+	})
+	await page.goto(`/users/${user.username}/panels/${panel.id}`)
+
+	await page.getByRole('button', { name: /^Slot 1: / }).click()
+	const editDialog = page.getByRole('dialog', { name: /edit breaker/i })
+	const label = editDialog.getByRole('textbox', { name: /breaker label/i })
+	await label.fill('Kitchen Outlets')
+	await label.press('Enter')
+	await expect(editDialog).toBeHidden()
+	await expect(
+		page.getByRole('button', { name: /^Slot 1: .*Kitchen Outlets/ }),
+	).toBeVisible()
+	expect(
+		await prisma.breaker.findMany({
+			where: { panelId: panel.id },
+			select: { label: true, _count: { select: { fixtures: true } } },
+		}),
+	).toEqual([{ label: 'Kitchen Outlets', _count: { fixtures: 2 } }])
+
+	// Removing says what goes with the breaker, and can be backed out of
+	await page.getByRole('button', { name: /^Slot 1: / }).click()
+	await editDialog.getByRole('button', { name: /remove breaker/i }).click()
+	const confirm = page.getByRole('dialog', { name: 'Remove this breaker?' })
+	await expect(confirm).toContainText(
+		'This deletes Slot 1 · Kitchen Outlets and its 2 fixtures.',
+	)
+	await confirm.getByRole('button', { name: 'Keep Breaker' }).click()
+	await expect(confirm).toBeHidden()
+	await expect(editDialog).toBeVisible()
+	expect(await prisma.breaker.count({ where: { panelId: panel.id } })).toBe(1)
 })
 
 test('Breaker positions must fall within the panel', async ({
