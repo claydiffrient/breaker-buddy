@@ -44,15 +44,13 @@ test('Users can put fixtures in a room and see its breakers', async ({
 	})
 
 	// Naming a new room on a fixture creates the room
-	await page.goto(
-		`/users/${user.username}/panels/${main.id}/breakers/${main.breakers[0]!.id}`,
-	)
-	await page.getByRole('button', { name: 'Add Fixture' }).click()
-	let dialog = page.getByRole('dialog', { name: 'Add Fixture' })
-	await dialog.getByRole('textbox', { name: 'Fixture Name' }).fill('Toaster')
-	await dialog.getByRole('combobox', { name: 'Room' }).fill('Kitchen')
-	await dialog.getByRole('button', { name: 'Add Fixture' }).click()
-	await expect(dialog).toBeHidden()
+	await page.goto(`/users/${user.username}/panels/${main.id}?slot=1`)
+	const pane = page.getByRole('complementary', { name: 'Selected slot' })
+	await pane
+		.getByRole('textbox', { name: 'Add something it powers' })
+		.fill('Toaster')
+	await pane.getByRole('combobox', { name: 'Room it is in' }).fill('Kitchen')
+	await pane.getByRole('button', { name: 'Add', exact: true }).click()
 	await page.getByRole('link', { name: 'Kitchen', exact: true }).click()
 	await expect(page.getByRole('heading', { name: 'Kitchen' })).toBeVisible()
 
@@ -62,13 +60,13 @@ test('Users can put fixtures in a room and see its breakers', async ({
 	await expect(page.getByRole('checkbox', { name: /Oven/ })).toHaveCount(0)
 	await expect(
 		page.getByRole('region', { name: 'Garage' }).getByRole('listitem'),
-	).toContainText('Slot 4 · Range40A · Oven')
+	).toHaveText(/Range.*Oven.*Slot 4.*40A/)
 	await expect(
 		page.getByRole('region', { name: 'Main' }).getByRole('listitem'),
-	).toContainText('Slot 1 · Counter20A · Toaster')
+	).toHaveText(/Counter.*Toaster.*Slot 1.*20A/)
 
 	await page.getByRole('button', { name: 'Rename' }).click()
-	dialog = page.getByRole('dialog', { name: 'Rename Room' })
+	const dialog = page.getByRole('dialog', { name: 'Rename Room' })
 	await dialog.getByRole('textbox', { name: 'Room Name' }).fill('Big kitchen')
 	await dialog.getByRole('button', { name: 'Save Room' }).click()
 	await expect(page.getByRole('heading', { name: 'Big kitchen' })).toBeVisible()

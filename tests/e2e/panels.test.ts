@@ -399,12 +399,12 @@ test('The panel list shows only your panels and opens one', async ({
 
 	await page.goto(`/users/${user.username}/panels`)
 
-	const cards = page.getByRole('link', { name: /click to manage breakers/i })
+	const cards = page.getByRole('main').getByRole('link')
 	await expect(cards).toHaveCount(2)
 	await expect(cards.nth(0)).toContainText('Garage Subpanel')
 	await expect(cards.nth(1)).toContainText('Main Panel')
 	await expect(cards.nth(1)).toContainText('0 breakers in 42 slots')
-	await expect(cards.nth(1)).toContainText('225 amps')
+	await expect(cards.nth(1)).toContainText('225A')
 	await expect(page.getByText('Neighbor Panel')).toHaveCount(0)
 
 	await cards.nth(0).click()

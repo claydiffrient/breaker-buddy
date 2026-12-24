@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { Link, useBlocker, useFetcher } from 'react-router'
 import {
 	BREAKER_TYPE_LABELS,
@@ -13,6 +13,7 @@ import {
 	BREAKER_AMPERAGES,
 	BREAKER_LABEL_MAX,
 	FIXTURE_NAME_MAX,
+	ROOM_NAME_MAX,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
 import {
@@ -48,7 +49,7 @@ export type EditableBreaker = Omit<Breaker, 'fixtures'> & {
 	fixtures: Array<{
 		id: string
 		name: string
-		room: { name: string } | null
+		room: { id: string; name: string } | null
 	}>
 }
 
@@ -486,6 +487,7 @@ function Fixtures({
 	roomNames: string[]
 }) {
 	const fetcher = useFetcher<FormResult>()
+	const roomListId = useId()
 	const adding = fetcher.state === 'idle' ? null : fetcher.formData?.get('name')
 	const errors =
 		fetcher.state === 'idle' && fetcher.data?.status === 'error'
@@ -506,9 +508,13 @@ function Fixtures({
 						<span className="min-w-0 wrap-anywhere">
 							{fixture.name}
 							{fixture.room ? (
-								<span className="text-muted-foreground block text-sm">
+								<Link
+									to={`../../rooms/${fixture.room.id}`}
+									relative="path"
+									className="text-muted-foreground block text-sm hover:underline"
+								>
 									{fixture.room.name}
-								</span>
+								</Link>
 							) : null}
 						</span>
 						<span className="text-muted-foreground flex shrink-0">
@@ -549,15 +555,18 @@ function Fixtures({
 			<fetcher.Form
 				method="post"
 				action={action}
-				className="mt-2 flex gap-2"
+				className="mt-2 space-y-2"
 				onSubmit={(event) => {
-					// Clear the field once the form has been read, ready for the next
-					const form = event.currentTarget
-					setTimeout(() => form.reset())
+					// Clear the name once the form has been read, ready for the next
+					// one, but keep the room: the next is often in the same one
+					const input = event.currentTarget.elements.namedItem('name')
+					setTimeout(() => {
+						if (input instanceof HTMLInputElement) input.value = ''
+					})
 				}}
 			>
 				<input type="hidden" name="intent" value="create-fixture" />
-				<label className="min-w-0 flex-1">
+				<label className="block">
 					<span className="sr-only">Add something it powers</span>
 					<Input
 						name="name"
@@ -567,9 +576,26 @@ function Fixtures({
 						autoComplete="off"
 					/>
 				</label>
-				<Button type="submit" variant="outline">
-					Add
-				</Button>
+				<div className="flex gap-2">
+					<label className="min-w-0 flex-1">
+						<span className="sr-only">Room it is in (optional)</span>
+						<Input
+							name="room"
+							placeholder="Room (optional)"
+							maxLength={ROOM_NAME_MAX}
+							list={roomListId}
+							autoComplete="off"
+						/>
+					</label>
+					<datalist id={roomListId}>
+						{roomNames.map((name) => (
+							<option key={name} value={name} />
+						))}
+					</datalist>
+					<Button type="submit" variant="outline">
+						Add
+					</Button>
+				</div>
 			</fetcher.Form>
 			<ErrorList errors={errors} />
 		</section>

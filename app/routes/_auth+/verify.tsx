@@ -6,7 +6,6 @@ import { HoneypotInputs } from 'remix-utils/honeypot/react'
 import { z } from 'zod'
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
 import { ErrorList, OTPField } from '#app/components/forms.tsx'
-import { Spacer } from '#app/components/spacer.tsx'
 import { StatusButton } from '#app/components/ui/status-button.tsx'
 import { checkHoneypot } from '#app/utils/honeypot.server.ts'
 import { useIsPending } from '#app/utils/misc.tsx'
@@ -85,12 +84,10 @@ export default function VerifyRoute({ actionData }: Route.ComponentProps) {
 	})
 
 	return (
-		<main className="container flex flex-col justify-center pt-20 pb-32">
-			<div className="text-center">
+		<main className="flex flex-col">
+			<div className="mb-8 text-center">
 				{type ? headings[type] : 'Invalid Verification Type'}
 			</div>
-
-			<Spacer size="xs" />
 
 			<div className="mx-auto flex w-72 max-w-full flex-col justify-center gap-1">
 				<div>
