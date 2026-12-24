@@ -1,4 +1,5 @@
 import { data, Link, redirect } from 'react-router'
+import { MiniPanel } from '#app/components/mini-panel.tsx'
 import { PanelFormModal } from '#app/components/panel-form-modal.tsx'
 import { Button } from '#app/components/ui/button.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
@@ -38,7 +39,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			defaultBreakerSize: true,
 			createdAt: true,
 			updatedAt: true,
-			_count: { select: { breakers: true } },
+			breakers: {
+				select: {
+					position: true,
+					positionEnd: true,
+					subPosition: true,
+					type: true,
+					gfci: true,
+					afci: true,
+				},
+			},
 			fedBy: { select: { panel: { select: { label: true } } } },
 		},
 	})
@@ -56,8 +66,8 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 export default function PanelsIndexRoute({ loaderData }: Route.ComponentProps) {
 	return (
-		<div className="container pt-12">
-			<div className="mb-8 flex items-center justify-between">
+		<main className="container pt-8 pb-12">
+			<div className="mb-6 flex items-center justify-between">
 				<h1 className="text-h1">Panels</h1>
 				<PanelFormModal
 					trigger={
@@ -85,31 +95,34 @@ export default function PanelsIndexRoute({ loaderData }: Route.ComponentProps) {
 						<Link
 							key={panel.id}
 							to={`/users/${loaderData.username}/panels/${panel.id}`}
-							className="hover:border-primary/50 focus:ring-primary block cursor-pointer rounded-lg border p-6 transition-all hover:shadow-md focus:ring-2 focus:ring-offset-2 focus:outline-none"
+							className="bg-card hover:border-primary focus-visible:ring-ring flex gap-4 rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
 						>
-							<h3 className="text-lg font-semibold">{panel.label}</h3>
-							{panel.location ? (
-								<p className="text-muted-foreground mb-2 text-sm">
-									{panel.location}
+							<MiniPanel panel={panel} className="h-28 w-20 shrink-0" />
+							<div className="min-w-0">
+								<h2 className="text-lg font-bold wrap-anywhere">
+									{panel.label}
+								</h2>
+								<p className="text-muted-foreground text-sm">
+									{[panel.location, `${panel.panelAmperage}A`]
+										.filter(Boolean)
+										.join(' · ')}
 								</p>
-							) : null}
-							<div className="text-muted-foreground mt-2 space-y-1 text-sm">
-								<p>
-									{panel._count.breakers} breaker
-									{panel._count.breakers === 1 ? '' : 's'} in{' '}
+								<p className="text-muted-foreground mt-2 text-sm">
+									{panel.breakers.length} breaker
+									{panel.breakers.length === 1 ? '' : 's'} in{' '}
 									{panel.breakerCount} slots
 								</p>
-								<p>{panel.panelAmperage} amps</p>
-								{panel.fedBy ? <p>Fed from {panel.fedBy.panel.label}</p> : null}
-							</div>
-							<div className="text-primary mt-3 text-xs font-medium">
-								Click to manage breakers →
+								{panel.fedBy ? (
+									<p className="text-muted-foreground text-sm">
+										Fed from {panel.fedBy.panel.label}
+									</p>
+								) : null}
 							</div>
 						</Link>
 					))}
 				</div>
 			)}
-		</div>
+		</main>
 	)
 }
 

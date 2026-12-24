@@ -79,7 +79,7 @@ test('Watts and floor area give a load estimate', async ({ page, login }) => {
 	await fixture.getByRole('spinbutton', { name: 'Watts' }).fill('7200')
 	await fixture.getByRole('button', { name: 'Save Fixture' }).click()
 	await expect(fixture).toBeHidden()
-	await expect(pane.getByText('7,200 W')).toBeVisible()
+	await expect(pane.getByText('· 7,200 W')).toBeVisible()
 	await expect(pane.getByText('30A is small for EV charger')).toBeVisible()
 	await expect(estimate).toContainText('About 30A of the 100A panel rating')
 

@@ -223,7 +223,7 @@ export function PanelLayout({
 				<span className={cn('min-w-0 flex-1', upright && 'w-full')}>
 					<span
 						className={cn(
-							'leading-tight font-semibold wrap-break-word hyphens-auto',
+							'leading-tight font-semibold wrap-break-word max-sm:hyphens-auto',
 							upright ? 'line-clamp-4 text-xs' : 'line-clamp-2',
 							!label && 'text-breaker-muted font-normal',
 						)}
