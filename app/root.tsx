@@ -4,6 +4,7 @@ import {
 	Link,
 	Links,
 	Meta,
+	NavLink,
 	Outlet,
 	Scripts,
 	ScrollRestoration,
@@ -35,12 +36,14 @@ import { getEnv } from './utils/env.server.ts'
 import { pipeHeaders } from './utils/headers.server.ts'
 import { honeypot } from './utils/honeypot.server.ts'
 import {
+	cn,
 	combineHeaders,
 	getDomainUrl,
 	getImgSrc,
 	getRequestUrl,
 } from './utils/misc.tsx'
 import { useNonce } from './utils/nonce-provider.ts'
+import { SECTIONS } from './utils/sections.ts'
 import { type Theme, getTheme } from './utils/theme.server.ts'
 import { makeTimings, time } from './utils/timing.server.ts'
 import { getToast } from './utils/toast.server.ts'
@@ -69,7 +72,10 @@ export const links: Route.LinksFunction = () => {
 export const meta: Route.MetaFunction = ({ loaderData }) => {
 	return [
 		{ title: loaderData ? 'Breaker Buddy' : 'Error | Breaker Buddy' },
-		{ name: 'description', content: `Your own captain's log` },
+		{
+			name: 'description',
+			content: 'Know what every breaker in your home controls',
+		},
 	]
 }
 
@@ -207,10 +213,14 @@ function App() {
 		>
 			{/* Room at the bottom for the mobile tab bar on pages that show it */}
 			<div className="flex min-h-screen flex-col justify-between max-sm:has-[[data-mobile-tab-bar]]:pb-16">
-				<header className="container py-6 print:hidden">
-					<nav className="flex flex-wrap items-center justify-between gap-4 sm:flex-nowrap md:gap-8">
+				<header className="bg-card border-b print:hidden">
+					<nav
+						aria-label="Main"
+						className="container flex min-h-16 items-center justify-between gap-4 py-2 md:gap-8"
+					>
 						<Logo />
-						<div className="ml-auto hidden max-w-sm flex-1 sm:block">
+						{user ? <SectionLinks username={user.username} /> : null}
+						<div className="ml-auto hidden max-w-sm flex-1 lg:block">
 							{showSearch ? (
 								<SearchBar
 									action="/search"
@@ -219,13 +229,13 @@ function App() {
 								/>
 							) : null}
 						</div>
-						<div className="flex items-center gap-2">
+						<div className="flex items-center gap-2 whitespace-nowrap max-lg:ml-auto">
 							{showSearch ? (
 								<Button
 									asChild
 									variant="ghost"
 									size="icon"
-									className="sm:hidden"
+									className="lg:hidden"
 								>
 									<Link to="/search">
 										<Icon name="magnifying-glass" size="md" />
@@ -236,7 +246,7 @@ function App() {
 							{user ? (
 								<UserDropdown />
 							) : (
-								<Button asChild variant="default" size="lg">
+								<Button asChild variant="default">
 									<Link to="/login">Log In</Link>
 								</Button>
 							)}
@@ -248,14 +258,41 @@ function App() {
 					<Outlet />
 				</div>
 
-				<div className="container flex justify-between pb-5 print:hidden">
-					<Logo />
-					<ThemeSwitch userPreference={data.requestInfo.userPrefs.theme} />
+				<div className="bg-card border-t print:hidden">
+					<div className="container flex items-center justify-between py-4">
+						<Logo />
+						<ThemeSwitch userPreference={data.requestInfo.userPrefs.theme} />
+					</div>
 				</div>
 			</div>
 			<EpicToaster closeButton position="top-center" theme={theme} />
 			<EpicProgress />
 		</OpenImgContextProvider>
+	)
+}
+
+/** The main lists; small screens have them in the tab bar instead. */
+function SectionLinks({ username }: { username: string }) {
+	return (
+		<ul className="hidden gap-1 sm:flex">
+			{SECTIONS.map((section) => (
+				<li key={section.path}>
+					<NavLink
+						to={`/users/${username}/${section.path}`}
+						className={({ isActive }) =>
+							cn(
+								'focus-visible:ring-ring rounded-md px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none',
+								isActive
+									? 'bg-accent text-accent-foreground'
+									: 'text-muted-foreground hover:text-foreground',
+							)
+						}
+					>
+						{section.label}
+					</NavLink>
+				</li>
+			))}
+		</ul>
 	)
 }
 

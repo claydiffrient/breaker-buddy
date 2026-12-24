@@ -8,7 +8,6 @@ import { HoneypotInputs } from 'remix-utils/honeypot/react'
 import { z } from 'zod'
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx'
 import { CheckboxField, ErrorList, Field } from '#app/components/forms.tsx'
-import { Spacer } from '#app/components/spacer.tsx'
 import { Icon } from '#app/components/ui/icon.tsx'
 import { StatusButton } from '#app/components/ui/status-button.tsx'
 import { login, requireAnonymous } from '#app/utils/auth.server.ts'
@@ -99,18 +98,17 @@ export default function LoginPage({ actionData }: Route.ComponentProps) {
 	})
 
 	return (
-		<div className="flex min-h-full flex-col justify-center pt-20 pb-32">
-			<div className="mx-auto w-full max-w-md">
-				<div className="flex flex-col gap-3 text-center">
+		<div className="flex flex-col">
+			<div className="w-full">
+				<div className="mb-8 flex flex-col gap-1">
 					<h1 className="text-h1">Welcome back!</h1>
 					<p className="text-body-md text-muted-foreground">
 						Please enter your details.
 					</p>
 				</div>
-				<Spacer size="xs" />
 
 				<div>
-					<div className="mx-auto w-full max-w-md px-8">
+					<div className="w-full">
 						<Form method="POST" {...getFormProps(form)}>
 							<HoneypotInputs />
 							<Field
@@ -281,6 +279,7 @@ function PasskeyLogin({
 			<StatusButton
 				id="passkey-login-button"
 				aria-describedby="passkey-login-button-error"
+				variant="outline"
 				className="w-full"
 				status={isPending ? 'pending' : error ? 'error' : 'idle'}
 				type="submit"

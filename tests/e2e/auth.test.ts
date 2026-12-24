@@ -49,6 +49,27 @@ test('Signed-out users are sent to login and returned to the page they wanted', 
 	await expect(page.getByRole('heading', { name: 'Panels' })).toBeVisible()
 })
 
+test('The home page opens your panels once you are signed in', async ({
+	page,
+	login,
+}) => {
+	await page.goto('/')
+	await expect(
+		page.getByRole('link', { name: 'Create an account' }),
+	).toBeVisible()
+
+	const user = await login()
+	await page.goto('/')
+	await expect(page).toHaveURL(`/users/${user.username}/panels`)
+
+	// The header reaches the other lists too
+	await page
+		.getByRole('navigation', { name: 'Main' })
+		.getByRole('link', { name: 'Fixtures' })
+		.click()
+	await expect(page).toHaveURL(`/users/${user.username}/fixtures`)
+})
+
 test('Users can log out', async ({ page, login }) => {
 	const user = await login()
 	await page.goto('/')
