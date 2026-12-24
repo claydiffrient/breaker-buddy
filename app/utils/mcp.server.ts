@@ -36,6 +36,7 @@ import {
 	updatePanel,
 	type ServiceResult,
 } from './panels.server.ts'
+import { searchPanels } from './search.server.ts'
 
 const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), each fixture can be in a room, and a subpanel feeder breaker can supply another panel.
 
@@ -192,60 +193,14 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Search',
 			description:
-				'Find panels, breakers and fixtures whose name, location, label or room contains the text (case-insensitive). Use this to answer questions like "which breaker is the dishwasher on?".',
+				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. Use this to answer questions like "which breaker is the dishwasher on?".',
 			inputSchema: {
 				query: z.string().min(1).describe('Text to look for'),
 			},
 			annotations: READ_ONLY,
 		},
 		async ({ query }) => {
-			const [panels, breakers, fixtures] = await Promise.all([
-				prisma.panel.findMany({
-					where: {
-						ownerId: userId,
-						OR: [
-							{ label: { contains: query } },
-							{ location: { contains: query } },
-						],
-					},
-					orderBy: { label: 'asc' },
-					select: { id: true, label: true, location: true },
-				}),
-				prisma.breaker.findMany({
-					where: { panel: { ownerId: userId }, label: { contains: query } },
-					orderBy: [{ panel: { label: 'asc' } }, { position: 'asc' }],
-					select: {
-						...breakerSelect,
-						panel: { select: { id: true, label: true } },
-					},
-				}),
-				prisma.fixture.findMany({
-					where: {
-						breaker: { panel: { ownerId: userId } },
-						OR: [
-							{ name: { contains: query } },
-							{ room: { name: { contains: query } } },
-						],
-					},
-					orderBy: { name: 'asc' },
-					select: {
-						id: true,
-						name: true,
-						room: { select: { name: true } },
-						breaker: {
-							select: {
-								id: true,
-								label: true,
-								amperage: true,
-								position: true,
-								positionEnd: true,
-								subPosition: true,
-								panel: { select: { id: true, label: true } },
-							},
-						},
-					},
-				}),
-			])
+			const { panels, breakers, fixtures } = await searchPanels(userId, query)
 			return json({
 				panels: panels.map((p) => ({
 					id: p.id,
