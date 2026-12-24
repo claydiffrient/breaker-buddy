@@ -204,12 +204,16 @@ model Panel {
   layout             String // "Odd | Even" | "Sequential"
   panelAmperage      Int // amps
   defaultBreakerSize Int // amps
+  notes              String @default("")
   // Square feet of the home this main panel supplies, for its load estimate
   floorArea          Int?
 
   // Unguessable token for the read-only public share page (/s/:token).
   // Null when the panel isn't shared; regenerating it revokes old links.
-  shareToken String? @unique
+  shareToken   String? @unique
+  // Whether the share page also shows photos and notes, the panel's and its
+  // breakers'. They're private until the owner turns this on.
+  shareDetails Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -218,6 +222,7 @@ model Panel {
   ownerId String
 
   breakers Breaker[]
+  photos   PanelPhoto[]
 
   // The feeder breaker in another panel that supplies this one, if any
   fedBy Breaker? @relation("SubpanelFeed")
@@ -237,6 +242,7 @@ model Breaker {
   // Built-in protection. Both set means a dual-function (GFCI + AFCI) breaker.
   gfci       Boolean @default(false)
   afci       Boolean @default(false)
+  notes      String  @default("") // e.g. "Shared neutral with slot 7"
 
   // SINGLE_POLE | DOUBLE_POLE | TANDEM_HORIZONTAL | TANDEM_VERTICAL | SUBPANEL_FEEDER
   type        String @default("SINGLE_POLE")
@@ -262,6 +268,7 @@ model Breaker {
   subpanelId String? @unique
 
   fixtures Fixture[]
+  photos   PanelPhoto[]
 
   // One breaker per slot, or one per tandem half
   @@unique([panelId, position, subPosition])
@@ -296,6 +303,29 @@ model Fixture {
   @@index([breakerId])
   @@index([ownerId])
   @@index([roomId])
+}
+
+// A photo of a panel, or of one of its breakers: exactly one of panelId and
+// breakerId is set. The image files are in upload storage (photo-storage.server.ts).
+model PanelPhoto {
+  id      String @id @default(cuid())
+  caption String @default("")
+
+  // Where the full-size image is stored. Never sent to the browser: photos are
+  // served by id, so each request can be checked.
+  objectKey String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  panel     Panel?   @relation(fields: [panelId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  panelId   String?
+  breaker   Breaker? @relation(fields: [breakerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  breakerId String?
+
+  // non-unique foreign keys
+  @@index([panelId])
+  @@index([breakerId])
 }
 
 // A room of the user's home. Rooms belong to the user rather than to a panel,

@@ -1,7 +1,12 @@
 import { breakerProtection } from './breaker-rules.ts'
 import { prisma } from './db.server.ts'
 
-const panelSelect = { id: true, label: true, location: true } as const
+const panelSelect = {
+	id: true,
+	label: true,
+	location: true,
+	notes: true,
+} as const
 
 /**
  * Finds a user's panels, breakers and fixtures by text, for the search page
@@ -39,6 +44,7 @@ export async function searchPanels(userId: string, query: string) {
 					isOccupied: true,
 					gfci: true,
 					afci: true,
+					notes: true,
 					subpanel: { select: { id: true, label: true } },
 					fixtures: {
 						orderBy: { name: 'asc' },
@@ -64,7 +70,7 @@ export async function searchPanels(userId: string, query: string) {
 	}
 
 	const panels = allPanels
-		.filter((panel) => matches([panel.label, panel.location]))
+		.filter((panel) => matches([panel.label, panel.location, panel.notes]))
 		.map(({ breakers: _, ...panel }) => panel)
 	const allBreakers = allPanels.flatMap(({ breakers, ...panel }) =>
 		breakers.map((breaker) => ({ ...breaker, panel })),
@@ -75,6 +81,7 @@ export async function searchPanels(userId: string, query: string) {
 				breaker.label,
 				breaker.subpanel?.label,
 				breakerProtection(breaker)?.long,
+				breaker.notes,
 			],
 			[panel.label, panel.location],
 		),

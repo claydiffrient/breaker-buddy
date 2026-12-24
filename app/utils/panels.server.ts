@@ -28,12 +28,14 @@ import {
 	FixtureWattsSchema,
 	getBreakerSchema,
 	MapBreakerSchema,
+	NotesSchema,
 	PanelSchema,
 	QuickFillSchema,
 	RoomNameSchema,
 	type FieldErrors,
 	type FormResult,
 } from './panel-validation.ts'
+import { deletePhotoFiles } from './photo-storage.server.ts'
 import { isSpareLabel } from './quick-fill.ts'
 import { generateShareToken } from './share.server.ts'
 
@@ -46,11 +48,11 @@ export type ServiceFailure = {
 
 export type ServiceResult<T = null> = { ok: true; value: T } | ServiceFailure
 
-function ok<T>(value: T): { ok: true; value: T } {
+export function ok<T>(value: T): { ok: true; value: T } {
 	return { ok: true, value }
 }
 
-function fail(message: string, status: number): ServiceFailure {
+export function fail(message: string, status: number): ServiceFailure {
 	return { ok: false, status, fieldErrors: {}, formErrors: [message] }
 }
 
@@ -173,24 +175,53 @@ export async function deletePanel(
 	])
 	const error = checkPanelDelete({ breakerCount, fedByFeeder: !!fedBy })
 	if (error) return fail(error, 409)
+	const photos = await prisma.panelPhoto.findMany({
+		where: { panelId: panel.id },
+		select: { objectKey: true },
+	})
 	await prisma.panel.deleteMany({ where: { id: panel.id, ownerId: userId } })
+	await deletePhotoFiles(photos)
 	return ok(null)
 }
 
-export type ShareIntent = 'enable-share' | 'regenerate-share' | 'disable-share'
+export async function updatePanelNotes(
+	userId: string,
+	panelId: string,
+	notes: unknown,
+): Promise<ServiceResult> {
+	const parsedNotes = NotesSchema.safeParse(notes)
+	if (!parsedNotes.success) return invalidField('notes', parsedNotes.error)
+	const { count } = await prisma.panel.updateMany({
+		where: { id: panelId, ownerId: userId },
+		data: { notes: parsedNotes.data },
+	})
+	if (count === 0) return fail('Panel not found', 404)
+	return ok(null)
+}
+
+export type ShareIntent =
+	| 'enable-share'
+	| 'regenerate-share'
+	| 'disable-share'
+	| 'show-shared-details'
+	| 'hide-shared-details'
 
 export function isShareIntent(value: unknown): value is ShareIntent {
 	return (
 		value === 'enable-share' ||
 		value === 'regenerate-share' ||
-		value === 'disable-share'
+		value === 'disable-share' ||
+		value === 'show-shared-details' ||
+		value === 'hide-shared-details'
 	)
 }
 
 /**
  * Turns a panel's public share link on or off, or replaces it. A new token
  * makes every earlier link and printed QR code stop working; turning sharing
- * on when it's already on keeps the existing link.
+ * on when it's already on keeps the existing link. Photos and notes are left
+ * off the share page unless the owner shows them, and turning sharing off
+ * resets that choice.
  */
 export async function updatePanelShare(
 	userId: string,
@@ -203,11 +234,20 @@ export async function updatePanelShare(
 	})
 	if (!panel) return fail('Panel not found', 404)
 	if (intent === 'enable-share' && panel.shareToken) return ok(null)
+	if (intent === 'show-shared-details' || intent === 'hide-shared-details') {
+		if (!panel.shareToken) return fail('This panel isn’t shared', 409)
+		await prisma.panel.update({
+			where: { id: panel.id },
+			data: { shareDetails: intent === 'show-shared-details' },
+		})
+		return ok(null)
+	}
 	await prisma.panel.update({
 		where: { id: panel.id },
-		data: {
-			shareToken: intent === 'disable-share' ? null : generateShareToken(),
-		},
+		data:
+			intent === 'disable-share'
+				? { shareToken: null, shareDetails: false }
+				: { shareToken: generateShareToken() },
 	})
 	return ok(null)
 }
@@ -235,10 +275,15 @@ export async function changeBreaker(
 
 	const breaker = submission.data
 	if (breaker.intent === 'delete') {
+		const photos = await prisma.panelPhoto.findMany({
+			where: { breaker: { id: breaker.breakerId, panelId: panel.id } },
+			select: { objectKey: true },
+		})
 		const { count } = await prisma.breaker.deleteMany({
 			where: { id: breaker.breakerId, panelId: panel.id },
 		})
 		if (count === 0) return fail('Breaker not found', 404)
+		await deletePhotoFiles(photos)
 		return ok(null)
 	}
 
@@ -329,6 +374,7 @@ export async function changeBreaker(
 		positionEnd: placement.positionEnd,
 		subPosition: placement.subPosition,
 		subpanelId: breaker.subpanelId,
+		notes: breaker.notes,
 	}
 	try {
 		const saved = existing
@@ -776,7 +822,7 @@ export async function mapBreaker(
 	return ok(null)
 }
 
-function invalidField(field: string, error: z.ZodError): ServiceFailure {
+export function invalidField(field: string, error: z.ZodError): ServiceFailure {
 	return {
 		ok: false,
 		status: 400,

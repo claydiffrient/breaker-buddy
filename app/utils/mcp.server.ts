@@ -23,6 +23,7 @@ import {
 	BREAKER_COUNT_MAX,
 	DEFAULT_BREAKER_SIZES,
 	LAYOUTS,
+	NOTES_MAX,
 	ORIENTATIONS,
 	PANEL_AMPERAGES,
 } from './panel-validation.ts'
@@ -40,7 +41,7 @@ import {
 } from './panels.server.ts'
 import { searchPanels } from './search.server.ts'
 
-const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), each fixture can be in a room, and a subpanel feeder breaker can supply another panel.
+const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), each fixture can be in a room, panels and breakers can have notes, and a subpanel feeder breaker can supply another panel.
 
 A panel's layout says how its slots are numbered:
 - "Odd | Even": odd slots run down the left, even slots down the right, so the slot directly below N is N + 2. A double-pole breaker or subpanel feeder at slot N also takes slot N + 2.
@@ -101,6 +102,11 @@ const panelFields = {
 		.describe(
 			'Slot numbering: "Odd | Even" (two columns) or "Sequential" (1 to N in one line). Can’t change while the panel has 2-pole breakers',
 		),
+	notes: z
+		.string()
+		.describe(
+			`Anything worth remembering about the panel, up to ${NOTES_MAX} characters; "" for none`,
+		),
 }
 
 const breakerFields = {
@@ -136,6 +142,11 @@ const breakerFields = {
 		.string()
 		.describe(
 			'For SUBPANEL_FEEDER only: the id of the panel this breaker feeds; "" for none',
+		),
+	notes: z
+		.string()
+		.describe(
+			`Anything worth remembering about the breaker, e.g. "Shared neutral with slot 7", up to ${NOTES_MAX} characters; "" for none`,
 		),
 }
 
@@ -212,7 +223,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Search',
 			description:
-				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. fixturesWithoutBreaker lists matches whose breaker isn’t known yet; update_fixture puts one on a breaker. Use this to answer questions like "which breaker is the dishwasher on?".',
+				'Find panels by name, location or notes, breakers by label, notes, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. fixturesWithoutBreaker lists matches whose breaker isn’t known yet; update_fixture puts one on a breaker. Use this to answer questions like "which breaker is the dishwasher on?".',
 			inputSchema: {
 				query: z.string().min(1).describe('Text to look for'),
 			},
@@ -228,6 +239,7 @@ export function createMcpServer(userId: string) {
 					id: p.id,
 					name: p.label,
 					location: p.location,
+					notes: p.notes,
 				})),
 				breakers: breakers.map(({ panel, ...breaker }) => ({
 					...formatBreaker(breaker),
@@ -341,6 +353,7 @@ export function createMcpServer(userId: string) {
 					.optional()
 					.describe(`${panelFields.orientation.description}. Default vertical`),
 				layout: panelFields.layout.optional(),
+				notes: panelFields.notes.optional(),
 			},
 			annotations: WRITE,
 		},
@@ -421,6 +434,7 @@ export function createMcpServer(userId: string) {
 				gfci: breakerFields.gfci.optional(),
 				afci: breakerFields.afci.optional(),
 				subpanelId: breakerFields.subpanelId.optional(),
+				notes: breakerFields.notes.optional(),
 			},
 			annotations: WRITE,
 		},
@@ -487,7 +501,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Delete breaker',
 			description:
-				'Remove a breaker from its panel. This also deletes the fixtures on it.',
+				'Remove a breaker from its panel. This also deletes the fixtures, notes and photos on it.',
 			inputSchema: { breakerId: z.string().describe('The breaker’s id') },
 			annotations: DELETE,
 		},
@@ -608,6 +622,7 @@ const panelSelect = {
 	layout: true,
 	panelAmperage: true,
 	defaultBreakerSize: true,
+	notes: true,
 	floorArea: true,
 	fedBy: { select: { id: true, panel: { select: { id: true, label: true } } } },
 } as const
@@ -623,6 +638,7 @@ const breakerSelect = {
 	isOccupied: true,
 	gfci: true,
 	afci: true,
+	notes: true,
 	subpanel: { select: { id: true, label: true } },
 	fixtures: {
 		orderBy: { name: 'asc' },
@@ -644,6 +660,7 @@ function formatPanel(panel: {
 	layout: string
 	panelAmperage: number
 	defaultBreakerSize: number
+	notes: string
 	floorArea: number | null
 	fedBy: { id: string; panel: { id: string; label: string } } | null
 }) {
@@ -657,6 +674,7 @@ function formatPanel(panel: {
 		floorArea: panel.floorArea,
 		orientation: panel.orientation,
 		layout: panel.layout,
+		notes: panel.notes,
 		fedBy: panel.fedBy
 			? {
 					breakerId: panel.fedBy.id,
@@ -678,6 +696,7 @@ function formatBreaker(breaker: {
 	isOccupied: boolean
 	gfci: boolean
 	afci: boolean
+	notes: string
 	subpanel: { id: string; label: string } | null
 	fixtures: {
 		id: string
@@ -698,6 +717,7 @@ function formatBreaker(breaker: {
 		isOccupied: isInUse(breaker),
 		gfci: breaker.gfci,
 		afci: breaker.afci,
+		notes: breaker.notes,
 		feeds: breaker.subpanel
 			? { panelId: breaker.subpanel.id, panelName: breaker.subpanel.label }
 			: null,

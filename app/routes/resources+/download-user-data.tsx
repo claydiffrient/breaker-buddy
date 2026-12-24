@@ -1,7 +1,15 @@
 import { requireUserId } from '#app/utils/auth.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
 import { getDomainUrl, getNoteImgSrc, getUserImgSrc } from '#app/utils/misc.tsx'
+import { panelPhotoSrc } from '#app/utils/panel-photos.ts'
 import { type Route } from './+types/download-user-data.ts'
+
+const photoSelect = {
+	id: true,
+	caption: true,
+	createdAt: true,
+	updatedAt: true,
+} as const
 
 export async function loader({ request }: Route.LoaderArgs) {
 	const userId = await requireUserId(request)
@@ -36,9 +44,13 @@ export async function loader({ request }: Route.LoaderArgs) {
 			panels: {
 				orderBy: { createdAt: 'asc' },
 				include: {
+					photos: { orderBy: { createdAt: 'asc' }, select: photoSelect },
 					breakers: {
 						orderBy: [{ position: 'asc' }, { subPosition: 'asc' }],
-						include: { fixtures: { orderBy: { name: 'asc' } } },
+						include: {
+							fixtures: { orderBy: { name: 'asc' } },
+							photos: { orderBy: { createdAt: 'asc' }, select: photoSelect },
+						},
 					},
 				},
 			},
@@ -51,6 +63,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 	})
 
 	const domain = getDomainUrl(request)
+	const withUrl = <T extends { id: string }>(photo: T) => ({
+		...photo,
+		url: domain + panelPhotoSrc(photo.id),
+	})
 
 	return Response.json({
 		user: {
@@ -66,6 +82,14 @@ export async function loader({ request }: Route.LoaderArgs) {
 				images: note.images.map((image) => ({
 					...image,
 					url: domain + getNoteImgSrc(image.objectKey),
+				})),
+			})),
+			panels: user.panels.map((panel) => ({
+				...panel,
+				photos: panel.photos.map(withUrl),
+				breakers: panel.breakers.map((breaker) => ({
+					...breaker,
+					photos: breaker.photos.map(withUrl),
 				})),
 			})),
 		},

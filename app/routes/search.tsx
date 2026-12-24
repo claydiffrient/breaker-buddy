@@ -92,6 +92,7 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 								breaker.subpanel
 									? `Feeds ${breaker.subpanel.label}`
 									: breaker.fixtures.map((fixture) => fixture.name).join(', '),
+								breaker.notes,
 							])}
 							breaker={breaker}
 						/>
@@ -103,7 +104,7 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 							key={panel.id}
 							to={`/users/${username}/panels/${panel.id}`}
 							title={panel.label}
-							details={panel.location}
+							details={joinDetails([panel.location, panel.notes])}
 						/>
 					))}
 				</Results>
@@ -118,7 +119,9 @@ function panelName(panel: { label: string; location: string }) {
 }
 
 function joinDetails(details: Array<string | null | undefined>) {
-	return details.filter(Boolean).join(' · ')
+	const text = details.filter(Boolean).join(' · ')
+	// Notes can be long
+	return text ? <span className="line-clamp-3">{text}</span> : null
 }
 
 function Results({
