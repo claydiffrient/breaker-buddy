@@ -46,6 +46,7 @@ async function requireBreaker(
 				select: {
 					id: true,
 					name: true,
+					watts: true,
 					room: { select: { id: true, name: true } },
 				},
 			},
@@ -85,12 +86,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 					breakerId: breaker.id,
 					name: input.name,
 					room: input.room,
+					watts: input.watts,
 				})
 			: input.intent === 'update-fixture'
 				? await updateFixture(userId, {
 						fixtureId: input.fixtureId,
 						name: input.name,
 						room: input.room,
+						watts: input.watts,
 						breakerId: input.breakerId,
 						// Only fixtures on this page's breaker
 						onBreakerId: breaker.id,

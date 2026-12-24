@@ -4,6 +4,7 @@ import {
 	isTandem,
 } from '#app/utils/breaker-rules.ts'
 import { cn } from '#app/utils/misc.tsx'
+import { Icon } from './ui/icon.tsx'
 import {
 	slotKey,
 	slotPlace,
@@ -47,6 +48,8 @@ interface PanelLayoutProps {
 	selectedSlot?: string
 	/** Read-only layouts: where a breaker's slot links to, e.g. its details */
 	getBreakerHref?: (breaker: Breaker) => string
+	/** Ids of breakers with a size warning, which are marked in the drawing */
+	warnedBreakerIds?: ReadonlySet<string>
 	className?: string
 }
 
@@ -55,7 +58,7 @@ export function slotElementId(key: string) {
 	return `slot-${key}`
 }
 
-function describe(breaker: Breaker | undefined) {
+function describe(breaker: Breaker | undefined, warned: boolean) {
 	if (!breaker) return 'empty'
 	return [
 		`${breaker.amperage}A`,
@@ -63,6 +66,7 @@ function describe(breaker: Breaker | undefined) {
 		breakerProtection(breaker)?.long,
 		breaker.subpanel ? `feeds ${breaker.subpanel.label}` : null,
 		isInUse(breaker) ? 'in use' : 'not in use',
+		warned ? 'has a warning' : null,
 	]
 		.filter(Boolean)
 		.join(', ')
@@ -77,6 +81,7 @@ export function PanelLayout({
 	onSelect,
 	selectedSlot,
 	getBreakerHref,
+	warnedBreakerIds,
 	className,
 }: PanelLayoutProps) {
 	const sequential = panel.layout === 'Sequential'
@@ -101,6 +106,9 @@ export function PanelLayout({
 	const joinedEnd = (breaker: Breaker) =>
 		breaker.positionEnd === breaker.position + (sequential ? 1 : 2)
 
+	const isWarned = (breaker: Breaker | undefined) =>
+		!!breaker && !!warnedBreakerIds?.has(breaker.id)
+
 	const stripeColor = (breaker: Breaker) =>
 		breaker.subpanel
 			? 'bg-feeder'
@@ -116,6 +124,7 @@ export function PanelLayout({
 		const { breaker } = selection
 		const key = slotKey(selection)
 		const name = `Slot ${key}`
+		const description = describe(breaker, isWarned(breaker))
 		const interactive = !!onSelect || !!(breaker && getBreakerHref)
 		const classes = cn(
 			'relative flex min-w-0 flex-1 overflow-hidden rounded-md text-left text-sm',
@@ -140,7 +149,7 @@ export function PanelLayout({
 					key={key}
 					id={slotElementId(key)}
 					type="button"
-					aria-label={`${name}: ${describe(breaker)}`}
+					aria-label={`${name}: ${description}`}
 					aria-pressed={selectedSlot === key}
 					title={breaker?.label ?? undefined}
 					onClick={() => onSelect(selection)}
@@ -152,7 +161,7 @@ export function PanelLayout({
 		}
 		const inner = (
 			<>
-				<span className="sr-only">{`${name}: ${describe(breaker)}`}</span>
+				<span className="sr-only">{`${name}: ${description}`}</span>
 				<span aria-hidden className="contents">
 					{content}
 				</span>
@@ -219,6 +228,12 @@ export function PanelLayout({
 							!label && 'text-breaker-muted font-normal',
 						)}
 					>
+						{isWarned(breaker) ? (
+							<Icon
+								name="exclamation-triangle"
+								className="text-feeder mr-1 inline size-3.5 align-[-0.125em]"
+							/>
+						) : null}
 						{label ?? 'Unlabeled'}
 						{breaker.subpanel && !breaker.label ? ' →' : ''}
 					</span>
