@@ -45,7 +45,11 @@ export interface SubpanelOption {
 }
 
 export type EditableBreaker = Breaker & {
-	fixtures: Array<{ id: string; name: string }>
+	fixtures: Array<{
+		id: string
+		name: string
+		room: { name: string } | null
+	}>
 }
 
 interface BreakerEditorProps {
@@ -58,6 +62,8 @@ interface BreakerEditorProps {
 	subpanelOptions: SubpanelOption[]
 	/** Breakers a fixture can be moved to */
 	breakerOptions: BreakerOption[]
+	/** Rooms to suggest for a fixture */
+	roomNames: string[]
 	/** Move focus here when it opens, because the user just picked this slot */
 	focusOnOpen: boolean
 	onClose: () => void
@@ -167,6 +173,7 @@ function EditorBody({
 	panelLayout,
 	subpanelOptions,
 	breakerOptions,
+	roomNames,
 	fetcher,
 	onChange,
 	onSubmit,
@@ -395,6 +402,7 @@ function EditorBody({
 					breaker={breaker}
 					action={`${panelHref}/breakers/${breaker.id}`}
 					breakerOptions={breakerOptions}
+					roomNames={roomNames}
 				/>
 			) : null}
 
@@ -463,11 +471,14 @@ function Fixtures({
 	breaker,
 	action,
 	breakerOptions,
+	roomNames,
 }: {
 	breaker: EditableBreaker
 	/** The breaker's own route, which handles fixture changes */
 	action: string
 	breakerOptions: BreakerOption[]
+	/** Rooms to suggest for a fixture */
+	roomNames: string[]
 }) {
 	const fetcher = useFetcher<FormResult>()
 	const adding = fetcher.state === 'idle' ? null : fetcher.formData?.get('name')
@@ -487,12 +498,20 @@ function Fixtures({
 						key={fixture.id}
 						className="flex items-center justify-between gap-2 py-1"
 					>
-						<span className="min-w-0 wrap-anywhere">{fixture.name}</span>
+						<span className="min-w-0 wrap-anywhere">
+							{fixture.name}
+							{fixture.room ? (
+								<span className="text-muted-foreground block text-sm">
+									{fixture.room.name}
+								</span>
+							) : null}
+						</span>
 						<span className="text-muted-foreground flex shrink-0">
 							<FixtureFormDialog
 								fixture={fixture}
 								breakerId={breaker.id}
 								breakerOptions={breakerOptions}
+								roomNames={roomNames}
 								action={action}
 								trigger={
 									<Button variant="ghost" size="icon">

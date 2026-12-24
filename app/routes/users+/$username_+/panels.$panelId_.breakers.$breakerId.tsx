@@ -22,7 +22,7 @@ import {
 	createFixture,
 	deleteFixture,
 	failureData,
-	getFixtureBreakerOptions,
+	getFixtureFormOptions,
 	updateFixture,
 } from '#app/utils/panels.server.ts'
 import { type Route } from './+types/panels.$panelId_.breakers.$breakerId.ts'
@@ -43,7 +43,11 @@ async function requireBreaker(
 			subpanel: { select: { id: true, label: true } },
 			fixtures: {
 				orderBy: { name: 'asc' },
-				select: { id: true, name: true },
+				select: {
+					id: true,
+					name: true,
+					room: { select: { id: true, name: true } },
+				},
 			},
 		},
 	})
@@ -54,8 +58,11 @@ async function requireBreaker(
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const { userId, breaker } = await requireBreaker(request, params)
 
-	const breakerOptions = await getFixtureBreakerOptions(userId)
-	return data({ breaker, breakerOptions, username: params.username })
+	return data({
+		breaker,
+		...(await getFixtureFormOptions(userId)),
+		username: params.username,
+	})
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -74,11 +81,16 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 	const result =
 		input.intent === 'create-fixture'
-			? await createFixture(userId, { breakerId: breaker.id, name: input.name })
+			? await createFixture(userId, {
+					breakerId: breaker.id,
+					name: input.name,
+					room: input.room,
+				})
 			: input.intent === 'update-fixture'
 				? await updateFixture(userId, {
 						fixtureId: input.fixtureId,
 						name: input.name,
+						room: input.room,
 						breakerId: input.breakerId,
 						// Only fixtures on this page's breaker
 						onBreakerId: breaker.id,
@@ -93,7 +105,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function BreakerRoute({ loaderData }: Route.ComponentProps) {
-	const { breaker, breakerOptions, username } = loaderData
+	const { breaker, breakerOptions, roomNames, username } = loaderData
 	const panelPath = `/users/${username}/panels/${breaker.panel.id}`
 	const isFeeder = breaker.type === 'SUBPANEL_FEEDER'
 	const protection = breakerProtection(breaker)
@@ -152,6 +164,7 @@ export default function BreakerRoute({ loaderData }: Route.ComponentProps) {
 						<FixtureFormDialog
 							breakerId={breaker.id}
 							breakerOptions={breakerOptions}
+							roomNames={roomNames}
 							trigger={
 								<Button size="sm">
 									<Icon name="plus">Add Fixture</Icon>
@@ -170,12 +183,23 @@ export default function BreakerRoute({ loaderData }: Route.ComponentProps) {
 									key={fixture.id}
 									className="flex items-center justify-between gap-4 py-3"
 								>
-									<span className="font-medium">{fixture.name}</span>
+									<span>
+										<span className="font-medium">{fixture.name}</span>
+										{fixture.room ? (
+											<Link
+												to={`/users/${username}/rooms/${fixture.room.id}`}
+												className="text-muted-foreground block text-sm hover:underline"
+											>
+												{fixture.room.name}
+											</Link>
+										) : null}
+									</span>
 									<div className="flex gap-2">
 										<FixtureFormDialog
 											fixture={fixture}
 											breakerId={breaker.id}
 											breakerOptions={breakerOptions}
+											roomNames={roomNames}
 											trigger={
 												<Button variant="outline" size="sm">
 													<Icon name="pencil-1">

@@ -6,11 +6,12 @@ const tabs: Array<{ path: string; label: string; icon: IconName }> = [
 	{ path: 'panels', label: 'Panels', icon: 'dashboard' },
 	{ path: 'breakers', label: 'Breakers', icon: 'lightning-bolt' },
 	{ path: 'fixtures', label: 'Fixtures', icon: 'sun' },
+	{ path: 'rooms', label: 'Rooms', icon: 'home' },
 ]
 
 /**
- * Bottom navigation between a user's panels, breakers and fixtures, shown on
- * small screens only. The root layout leaves room for it at the bottom.
+ * Bottom navigation between a user's panels, breakers, fixtures and rooms,
+ * shown on small screens only. The root layout leaves room for it at the bottom.
  */
 export function MobileTabBar({ username }: { username: string }) {
 	return (
@@ -19,7 +20,7 @@ export function MobileTabBar({ username }: { username: string }) {
 			aria-label="Sections"
 			className="bg-card fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden"
 		>
-			<ul className="grid grid-cols-3">
+			<ul className="grid grid-cols-4">
 				{tabs.map((tab) => (
 					<li key={tab.path}>
 						<NavLink

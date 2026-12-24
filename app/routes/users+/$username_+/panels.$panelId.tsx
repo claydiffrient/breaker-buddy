@@ -22,7 +22,7 @@ import {
 	changeBreaker,
 	deletePanel,
 	failureData,
-	getFixtureBreakerOptions,
+	getFixtureFormOptions,
 	isShareIntent,
 	updatePanel,
 	updatePanelShare,
@@ -44,7 +44,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 				include: {
 					fixtures: {
 						orderBy: { name: 'asc' },
-						select: { id: true, name: true },
+						select: {
+							id: true,
+							name: true,
+							room: { select: { name: true } },
+						},
 					},
 					subpanel: { select: { id: true, label: true } },
 				},
@@ -71,7 +75,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		panel: rest,
 		shareUrl: shareToken ? getShareUrl(request, shareToken) : null,
 		subpanelOptions,
-		breakerOptions: await getFixtureBreakerOptions(userId),
+		...(await getFixtureFormOptions(userId)),
 		username: params.username,
 	})
 }
@@ -116,8 +120,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
-	const { panel, shareUrl, subpanelOptions, breakerOptions, username } =
-		loaderData
+	const {
+		panel,
+		shareUrl,
+		subpanelOptions,
+		breakerOptions,
+		roomNames,
+		username,
+	} = loaderData
 	const [searchParams, setSearchParams] = useSearchParams()
 	const slotParam = searchParams.get('slot')
 	const selection = findSlot(slotParam, panel)
@@ -287,6 +297,7 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 							panelLayout={panel.layout}
 							subpanelOptions={subpanelOptions}
 							breakerOptions={breakerOptions}
+							roomNames={roomNames}
 							focusOnOpen={pickedKey === slotParam}
 							onClose={handleClose}
 						/>
