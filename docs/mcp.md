@@ -60,6 +60,8 @@ them. Photos can only be seen and added in the web app.
   The server is stateless: each POST builds a server bound to the token's user.
   GET returns 405, since there's no server-to-client stream.
 - The tools call `app/utils/panels.server.ts`, which the web routes use too.
+- `search` uses `app/utils/search.server.ts`, which the app's `/search` page
+  uses too.
 - Tokens live in the `ApiToken` table as SHA-256 hashes
   (`app/utils/api-token.server.ts`). Deleting a user deletes their tokens.
 - Requests from a browser on another origin are refused, and POSTs to `/mcp`
