@@ -1,4 +1,5 @@
 import { data, Link, redirect } from 'react-router'
+import { LinkList, LinkRow } from '#app/components/breaker-list.tsx'
 import { MobileTabBar } from '#app/components/mobile-tab-bar.tsx'
 import { RoomFormDialog } from '#app/components/room-dialogs.tsx'
 import { Button } from '#app/components/ui/button.tsx'
@@ -63,7 +64,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 export default function RoomsRoute({ loaderData }: Route.ComponentProps) {
 	const { rooms, unassignedCount, username } = loaderData
 	return (
-		<div className="container pt-8 sm:pt-12">
+		<div className="container max-w-4xl pt-8 pb-12">
 			<div className="mb-6 flex items-center justify-between gap-4">
 				<h1 className="text-h2 sm:text-h1">Rooms</h1>
 				<RoomFormDialog
@@ -80,28 +81,20 @@ export default function RoomsRoute({ loaderData }: Route.ComponentProps) {
 					that serves it.
 				</p>
 			) : (
-				<ul className="divide-y rounded-lg border">
+				<LinkList>
 					{rooms.map((room) => (
-						<li key={room.id}>
-							<Link
-								to={`/users/${username}/rooms/${room.id}`}
-								className="hover:bg-muted/50 flex items-center justify-between gap-4 px-4 py-3"
-							>
-								<span>
-									<span className="font-medium">{room.name}</span>
-									<span className="text-muted-foreground block text-sm">
-										{room.fixtureCount === 0
-											? 'No fixtures yet'
-											: `${count(room.breakerCount, 'breaker')} · ${count(room.fixtureCount, 'fixture')}`}
-									</span>
-								</span>
-								<span aria-hidden className="text-muted-foreground">
-									→
-								</span>
-							</Link>
-						</li>
+						<LinkRow
+							key={room.id}
+							to={`/users/${username}/rooms/${room.id}`}
+							title={room.name}
+							details={
+								room.fixtureCount === 0
+									? 'No fixtures yet'
+									: `${count(room.breakerCount, 'breaker')} · ${count(room.fixtureCount, 'fixture')}`
+							}
+						/>
 					))}
-				</ul>
+				</LinkList>
 			)}
 			{unassignedCount > 0 ? (
 				<p className="text-muted-foreground mt-4 text-sm">

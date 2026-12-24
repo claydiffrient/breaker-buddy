@@ -131,15 +131,15 @@ export default function ForgotPasswordRoute() {
 	})
 
 	return (
-		<div className="container pt-20 pb-32">
+		<div className="flex flex-col">
 			<div className="flex flex-col justify-center">
-				<div className="text-center">
+				<div>
 					<h1 className="text-h1">Forgot Password</h1>
 					<p className="text-body-md text-muted-foreground mt-3">
 						No worries, we'll send you reset instructions.
 					</p>
 				</div>
-				<div className="mx-auto mt-16 max-w-sm min-w-full sm:min-w-[368px]">
+				<div className="mt-8">
 					<forgotPassword.Form method="POST" {...getFormProps(form)}>
 						<HoneypotInputs />
 						<div>
