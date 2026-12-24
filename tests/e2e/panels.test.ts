@@ -90,9 +90,7 @@ test('Users can mark a breaker as GFCI, AFCI or dual function', async ({
 	await expect(pane.getByRole('status')).toHaveText('Breaker added')
 
 	const slot = page.getByRole('button', { name: /^Slot 1: / })
-	await expect(slot).toHaveAccessibleName(
-		'Slot 1: 20A, Bathroom, GFCI, not occupied',
-	)
+	await expect(slot).toHaveAccessibleName('Slot 1: 20A, Bathroom, GFCI, in use')
 	await expect(slot).toContainText('GFCI')
 	await expect
 		.poll(() =>
@@ -129,8 +127,7 @@ test('Invalid panel submissions are rejected', async ({ page, login }) => {
 			form: {
 				label: 'Bad Panel',
 				orientation: 'diagonal',
-				rows: 'abc',
-				breakerCount: '7',
+				breakerCount: 'abc',
 				layout: 'Odd | Even',
 				panelAmperage: '200',
 				defaultBreakerSize: '20',
@@ -162,7 +159,8 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 	const pane = selectedSlot(page)
 	await expect(pane.getByRole('textbox', { name: 'Label' })).toBeFocused()
 	await page.keyboard.type('Kitchen Outlets')
-	await pane.getByRole('checkbox', { name: /occupied/i }).check()
+	// In use unless it's marked as a spare
+	await expect(pane.getByRole('checkbox', { name: /in use/i })).toBeChecked()
 	await pane.getByRole('button', { name: 'Add breaker' }).click()
 	await expect(pane.getByRole('status')).toHaveText('Breaker added')
 
@@ -178,7 +176,7 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 	// The slot stays open; pressing Enter in the label saves
 	await expect(
 		page.getByRole('button', {
-			name: 'Slot 1: 20A, Kitchen Outlets, occupied',
+			name: 'Slot 1: 20A, Kitchen Outlets, in use',
 		}),
 	).toHaveAttribute('aria-pressed', 'true')
 	const label = pane.getByRole('textbox', { name: 'Label' })
@@ -205,7 +203,7 @@ test('Users can add, edit, and remove a breaker', async ({ page, login }) => {
 		.toBe(0)
 })
 
-test('Users can remove a breaker that is not marked occupied', async ({
+test('Users can remove a breaker that is not in use', async ({
 	page,
 	login,
 }) => {
@@ -218,7 +216,7 @@ test('Users can remove a breaker that is not marked occupied', async ({
 	})
 	await page.goto(`/users/${user.username}/panels/${panel.id}`)
 
-	await page.getByRole('button', { name: 'Slot 2: 30A, not occupied' }).click()
+	await page.getByRole('button', { name: 'Slot 2: 30A, not in use' }).click()
 	const pane = selectedSlot(page)
 	await removeBreaker(page)
 	await expect(pane.getByRole('status')).toHaveText('Breaker removed')
@@ -453,10 +451,10 @@ test('The panel page shows its details, slots, and breakers', async ({
 	// Every slot is rendered, filled or empty
 	await expect(page.getByRole('button', { name: /^Slot \d+:/ })).toHaveCount(8)
 	await expect(
-		page.getByRole('button', { name: 'Slot 3: 30A, Dryer, occupied' }),
+		page.getByRole('button', { name: 'Slot 3: 30A, Dryer, in use' }),
 	).toBeVisible()
 	await expect(
-		page.getByRole('button', { name: 'Slot 1: 15A, not occupied' }),
+		page.getByRole('button', { name: 'Slot 1: 15A, not in use' }),
 	).toBeVisible()
 	await expect(
 		page.getByRole('button', { name: 'Slot 8: empty' }),
@@ -525,6 +523,42 @@ test('Slots can be opened by link, keyboard and pointer', async ({
 	// A slot that isn't in the panel opens nothing
 	await page.goto(`${path}?slot=99`)
 	await expect(pane.getByText(/^Pick a breaker/)).toBeVisible()
+})
+
+test('Orientation decides which way the slots run', async ({ page, login }) => {
+	const user = await login()
+	for (const orientation of ['vertical', 'horizontal']) {
+		const panel = await prisma.panel.create({
+			data: {
+				...createPanel(),
+				orientation,
+				layout: 'Odd | Even',
+				breakerCount: 6,
+				ownerId: user.id,
+			},
+		})
+		await page.goto(`/users/${user.username}/panels/${panel.id}`)
+		const slot = async (n: number) => {
+			const box = await page
+				.getByRole('button', { name: `Slot ${n}: empty` })
+				.boundingBox()
+			return box!
+		}
+		const [one, two, three] = [await slot(1), await slot(2), await slot(3)]
+		if (orientation === 'vertical') {
+			// Odd slots down the left, even slots down the right
+			expect(three.x).toBe(one.x)
+			expect(three.y).toBeGreaterThan(one.y)
+			expect(two.y).toBe(one.y)
+			expect(two.x).toBeGreaterThan(one.x)
+		} else {
+			// Odd slots along the top, even slots below
+			expect(three.y).toBe(one.y)
+			expect(three.x).toBeGreaterThan(one.x)
+			expect(two.x).toBe(one.x)
+			expect(two.y).toBeGreaterThan(one.y)
+		}
+	}
 })
 
 test('On a phone, the picked slot stays visible above the editing pane', async ({
@@ -600,7 +634,6 @@ test('Panel labels over the length limit are rejected', async ({
 			form: {
 				label: 'x'.repeat(101),
 				orientation: 'vertical',
-				rows: '2',
 				breakerCount: '20',
 				layout: 'Odd | Even',
 				panelAmperage: '200',
@@ -749,7 +782,7 @@ test('Breakers with an unsupported amperage are rejected', async ({
 
 	const createResponse = await page.request.post(
 		`/users/${user.username}/panels/${panel.id}`,
-		{ form: { intent: 'create', position: '2', amperage: '35' } },
+		{ form: { intent: 'create', position: '2', amperage: '37' } },
 	)
 	expect(createResponse.status()).toBe(400)
 
@@ -838,15 +871,16 @@ test('Users can edit a panel’s name, location and size', async ({
 	await dialog.getByRole('textbox', { name: /location/i }).fill('Basement')
 
 	// Too few slots for the breaker in slot 11
-	await dialog.getByRole('combobox', { name: 'Breaker Count' }).click()
-	await page.getByRole('option', { name: '10', exact: true }).click()
+	const breakerCount = dialog.getByRole('spinbutton', { name: 'Breaker Count' })
+	await breakerCount.fill('10')
 	await dialog.getByRole('button', { name: /save changes/i }).click()
 	await expect(
 		dialog.getByText('Slot 11 has a breaker; choose at least 11 slots'),
 	).toBeVisible()
 
-	await dialog.getByRole('combobox', { name: 'Breaker Count' }).click()
-	await page.getByRole('option', { name: '12', exact: true }).click()
+	await breakerCount.fill('32')
+	await dialog.getByRole('combobox', { name: 'Panel Amperage' }).click()
+	await page.getByRole('option', { name: '60 Amps', exact: true }).click()
 	await dialog.getByRole('button', { name: /save changes/i }).click()
 	await expect(dialog).toBeHidden()
 	await expect(page.getByRole('heading', { name: 'Main Panel' })).toBeVisible()
@@ -854,9 +888,19 @@ test('Users can edit a panel’s name, location and size', async ({
 	expect(
 		await prisma.panel.findUnique({
 			where: { id: panel.id },
-			select: { label: true, location: true, breakerCount: true },
+			select: {
+				label: true,
+				location: true,
+				breakerCount: true,
+				panelAmperage: true,
+			},
 		}),
-	).toEqual({ label: 'Main Panel', location: 'Basement', breakerCount: 12 })
+	).toEqual({
+		label: 'Main Panel',
+		location: 'Basement',
+		breakerCount: 32,
+		panelAmperage: 60,
+	})
 })
 
 test('A panel can be deleted only once it is empty', async ({

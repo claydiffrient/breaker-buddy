@@ -15,7 +15,9 @@ import {
 	checkLayoutChange,
 	checkPanelDelete,
 	checkPlacement,
+	isTandem,
 	isTwoPole,
+	layoutRows,
 	occupiedSlots,
 	secondPoleSlot,
 } from './breaker-rules.ts'
@@ -80,7 +82,11 @@ export async function createPanel(userId: string, input: unknown) {
 	const submission = PanelSchema.safeParse(input)
 	if (!submission.success) return invalid(submission.error)
 	const panel = await prisma.panel.create({
-		data: { ...submission.data, ownerId: userId },
+		data: {
+			...submission.data,
+			rows: layoutRows(submission.data.layout),
+			ownerId: userId,
+		},
 		select: { id: true },
 	})
 	return ok(panel)
@@ -137,7 +143,10 @@ export async function updatePanel(
 			formErrors: [],
 		}
 	}
-	await prisma.panel.update({ where: { id: panel.id }, data: submission.data })
+	await prisma.panel.update({
+		where: { id: panel.id },
+		data: { ...submission.data, rows: layoutRows(submission.data.layout) },
+	})
 	return ok(null)
 }
 
@@ -274,9 +283,23 @@ export async function changeBreaker(
 			subPosition: true,
 		},
 	})
+	// Both halves of a tandem are one physical breaker, so changing one half's
+	// kind (side by side or stacked) changes the other's too
+	const otherHalf =
+		existing && isTandem(existing.type) && isTandem(breaker.type)
+			? others.find(
+					(other) =>
+						other.id !== existing.id &&
+						other.position === position &&
+						isTandem(other.type) &&
+						other.type !== breaker.type,
+				)
+			: undefined
 	const placementError = checkPlacement({
 		breaker: placement,
-		others,
+		others: others.map((other) =>
+			other === otherHalf ? { ...other, type: breaker.type } : other,
+		),
 		breakerCount: panel.breakerCount,
 	})
 	if (placementError) return fail(placementError, 409)
@@ -305,10 +328,18 @@ export async function changeBreaker(
 	}
 	try {
 		const saved = existing
-			? await prisma.breaker.update({
-					where: { id: existing.id },
-					data: fields,
-					select: { id: true },
+			? await prisma.$transaction(async (tx) => {
+					if (otherHalf) {
+						await tx.breaker.update({
+							where: { id: otherHalf.id },
+							data: { type: breaker.type },
+						})
+					}
+					return tx.breaker.update({
+						where: { id: existing.id },
+						data: fields,
+						select: { id: true },
+					})
 				})
 			: await prisma.breaker.create({
 					data: { ...fields, position, panelId: panel.id },

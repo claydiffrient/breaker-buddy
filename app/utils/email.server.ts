@@ -2,6 +2,12 @@ import { render } from '@react-email/components'
 import { type ReactElement } from 'react'
 import { z } from 'zod'
 
+/**
+ * Resend's shared sender. It needs no domain of your own, but only delivers to
+ * the Resend account's own address; set EMAIL_FROM to reach anyone else.
+ */
+const DEFAULT_FROM = 'Breaker Buddy <onboarding@resend.dev>'
+
 const resendErrorSchema = z.union([
 	z.object({
 		name: z.string(),
@@ -31,7 +37,7 @@ export async function sendEmail({
 	| { html: string; text: string; react?: never }
 	| { react: ReactElement; html?: never; text?: never }
 )) {
-	const from = 'hello@epicstack.dev'
+	const from = process.env.EMAIL_FROM || DEFAULT_FROM
 
 	const email = {
 		from,

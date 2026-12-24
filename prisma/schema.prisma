@@ -197,9 +197,9 @@ model Panel {
   label              String // shown as the panel's name
   location           String @default("")
   orientation        String // "vertical" | "horizontal"
-  rows               Int // 1 | 2
-  breakerCount       Int // 1-100, even integers
-  layout             String // "Odd | Even"
+  rows               Int // Set from the layout: "Sequential" has 1, "Odd | Even" 2
+  breakerCount       Int // 1-100
+  layout             String // "Odd | Even" | "Sequential"
   panelAmperage      Int // amps
   defaultBreakerSize Int // amps
 
@@ -229,7 +229,7 @@ model Breaker {
   position   Int // Position in the panel (1-based)
   amperage   Int // Breaker amperage rating
   label      String? // Optional label for the breaker
-  isOccupied Boolean @default(false) // Whether this slot is occupied
+  isOccupied Boolean @default(false) // In use, not a spare; see isInUse()
   // Built-in protection. Both set means a dual-function (GFCI + AFCI) breaker.
   gfci       Boolean @default(false)
   afci       Boolean @default(false)

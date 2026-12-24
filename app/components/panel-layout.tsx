@@ -1,4 +1,8 @@
-import { breakerProtection, isTandem } from '#app/utils/breaker-rules.ts'
+import {
+	breakerProtection,
+	isInUse,
+	isTandem,
+} from '#app/utils/breaker-rules.ts'
 import { cn } from '#app/utils/misc.tsx'
 import {
 	slotKey,
@@ -18,6 +22,7 @@ export interface Breaker {
 	type: string
 	subPosition: string
 	subpanel: { id: string; label: string } | null
+	fixtures?: readonly unknown[]
 }
 
 interface Panel {
@@ -57,7 +62,7 @@ function describe(breaker: Breaker | undefined) {
 		breaker.label,
 		breakerProtection(breaker)?.long,
 		breaker.subpanel ? `feeds ${breaker.subpanel.label}` : null,
-		breaker.isOccupied ? 'occupied' : 'not occupied',
+		isInUse(breaker) ? 'in use' : 'not in use',
 	]
 		.filter(Boolean)
 		.join(', ')
@@ -189,6 +194,7 @@ export function PanelLayout({
 			narrow ? `${breaker.amperage}A` : null,
 			protection?.short,
 			breaker.subpanel && breaker.label ? `→ ${breaker.subpanel.label}` : null,
+			isInUse(breaker) ? null : 'Not in use',
 		]
 			.filter(Boolean)
 			.join(' · ')

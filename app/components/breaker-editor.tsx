@@ -44,7 +44,7 @@ export interface SubpanelOption {
 	fedById: string | null
 }
 
-export type EditableBreaker = Breaker & {
+export type EditableBreaker = Omit<Breaker, 'fixtures'> & {
 	fixtures: Array<{
 		id: string
 		name: string
@@ -355,13 +355,18 @@ function EditorBody({
 					)
 				) : null}
 
-				<div className="mb-6">
-					<Checkbox
-						name="isOccupied"
-						label="Mark as occupied"
-						defaultChecked={breaker?.isOccupied ?? false}
-					/>
-				</div>
+				{type === 'SUBPANEL_FEEDER' || breaker?.fixtures.length ? (
+					// What it supplies already makes it in use
+					<input type="hidden" name="isOccupied" value="on" />
+				) : (
+					<div className="mb-6">
+						<Checkbox
+							name="isOccupied"
+							label="In use (clear for a spare)"
+							defaultChecked={breaker?.isOccupied ?? true}
+						/>
+					</div>
+				)}
 
 				<ErrorList
 					errors={[

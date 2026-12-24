@@ -33,6 +33,18 @@ export function isTandem(type: string) {
 	return type === 'TANDEM_HORIZONTAL' || type === 'TANDEM_VERTICAL'
 }
 
+/**
+ * Whether a breaker supplies anything. One with fixtures or a subpanel does,
+ * whatever its own `isOccupied` flag says; the flag decides for the rest.
+ */
+export function isInUse(breaker: {
+	isOccupied: boolean
+	subpanel?: object | null
+	fixtures?: readonly unknown[]
+}) {
+	return breaker.isOccupied || !!breaker.subpanel || !!breaker.fixtures?.length
+}
+
 /** Types that take two slots (two poles). */
 export function isTwoPole(type: string) {
 	return type === 'DOUBLE_POLE' || type === 'SUBPANEL_FEEDER'
@@ -50,6 +62,11 @@ export function isTwoPole(type: string) {
  */
 export function secondPoleSlot(position: number, layout: string) {
 	return layout === 'Sequential' ? position + 1 : position + 2
+}
+
+/** Columns (or lines) of slots a layout has, stored as the panel's `rows`. */
+export function layoutRows(layout: string) {
+	return layout === 'Sequential' ? 1 : 2
 }
 
 /**
