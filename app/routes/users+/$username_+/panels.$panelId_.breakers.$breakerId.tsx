@@ -22,6 +22,7 @@ import {
 	createFixture,
 	deleteFixture,
 	failureData,
+	getFixtureFormOptions,
 	updateFixture,
 } from '#app/utils/panels.server.ts'
 import { type Route } from './+types/panels.$panelId_.breakers.$breakerId.ts'
@@ -57,39 +58,9 @@ async function requireBreaker(
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const { userId, breaker } = await requireBreaker(request, params)
 
-	// Every breaker a fixture could move to: the user's, except feeders
-	const breakerOptions = (
-		await prisma.breaker.findMany({
-			where: { panel: { ownerId: userId }, type: { not: 'SUBPANEL_FEEDER' } },
-			orderBy: [
-				{ panel: { label: 'asc' } },
-				{ position: 'asc' },
-				{ subPosition: 'asc' },
-			],
-			select: {
-				id: true,
-				label: true,
-				position: true,
-				positionEnd: true,
-				subPosition: true,
-				panel: { select: { label: true } },
-			},
-		})
-	).map((b) => ({
-		id: b.id,
-		label: `${b.panel.label} · ${breakerSlotName(b)}${b.label ? ` · ${b.label}` : ''}`,
-	}))
-
-	const rooms = await prisma.room.findMany({
-		where: { ownerId: userId },
-		orderBy: { name: 'asc' },
-		select: { name: true },
-	})
-
 	return data({
 		breaker,
-		breakerOptions,
-		roomNames: rooms.map((room) => room.name),
+		...(await getFixtureFormOptions(userId)),
 		username: params.username,
 	})
 }

@@ -48,12 +48,15 @@ export function FixtureFormDialog({
 	fixture,
 	breakerId,
 	breakerOptions,
+	action,
 	roomNames,
 	trigger,
 }: {
 	fixture?: { id: string; name: string; room: { name: string } | null }
 	breakerId: string
 	breakerOptions: BreakerOption[]
+	/** The breaker's own route, when used on another page */
+	action?: string
 	/** Rooms to suggest; typing any other name creates that room */
 	roomNames: string[]
 	trigger: React.ReactNode
@@ -76,7 +79,7 @@ export function FixtureFormDialog({
 							: 'Name something this breaker powers.'}
 					</DialogDescription>
 				</DialogHeader>
-				<fetcher.Form method="post" className="space-y-2">
+				<fetcher.Form method="post" action={action} className="space-y-2">
 					<input
 						type="hidden"
 						name="intent"
@@ -147,9 +150,12 @@ export function FixtureFormDialog({
 
 export function DeleteFixtureDialog({
 	fixture,
+	action,
 	trigger,
 }: {
 	fixture: { id: string; name: string }
+	/** The breaker's own route, when used on another page */
+	action?: string
 	trigger: React.ReactNode
 }) {
 	const { fetcher, dialogOpen, onOpenChange, errors } = useDialogFetcher()
@@ -164,7 +170,7 @@ export function DeleteFixtureDialog({
 					</DialogDescription>
 				</DialogHeader>
 				<ErrorList errors={errors?.formErrors} />
-				<fetcher.Form method="post">
+				<fetcher.Form method="post" action={action}>
 					<input type="hidden" name="fixtureId" value={fixture.id} />
 					<DialogFooter className="gap-2">
 						<DialogClose asChild>

@@ -18,7 +18,7 @@ export function MobileTabBar({ username }: { username: string }) {
 		<nav
 			data-mobile-tab-bar
 			aria-label="Sections"
-			className="bg-background fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden"
+			className="bg-card fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden"
 		>
 			<ul className="grid grid-cols-4">
 				{tabs.map((tab) => (
