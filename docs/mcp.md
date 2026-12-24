@@ -51,6 +51,9 @@ server.
 | `update_fixture` | Rename a fixture, change its room or move it to another breaker    |
 | `delete_fixture` | Delete a fixture                                                   |
 
+Panels and breakers include their notes, and the create and update tools can set
+them. Photos can only be seen and added in the web app.
+
 ## How it works
 
 - `app/routes/mcp.ts` is the route; `app/utils/mcp.server.ts` defines the tools.

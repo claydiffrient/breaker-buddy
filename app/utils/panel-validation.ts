@@ -20,12 +20,30 @@ export const BREAKER_AMPERAGES = [
 export const PANEL_LABEL_MAX = 100
 export const PANEL_LOCATION_MAX = 100
 export const BREAKER_LABEL_MAX = 100
+export const NOTES_MAX = 2000
+export const PHOTO_CAPTION_MAX = 200
 
 function oneOf<T extends number>(values: readonly T[], message: string) {
 	return z.coerce
 		.number({ error: message })
 		.refine((value): value is T => values.includes(value as T), { message })
 }
+
+/** Free-form notes on a panel or breaker. Browsers send line breaks as CRLF. */
+export const NotesSchema = z
+	.string()
+	.transform((value) => value.replace(/\r\n?/g, '\n').trim())
+	.pipe(
+		z.string().max(NOTES_MAX, `Notes must be ${NOTES_MAX} characters or less`),
+	)
+
+export const PhotoCaptionSchema = z
+	.string()
+	.trim()
+	.max(
+		PHOTO_CAPTION_MAX,
+		`Caption must be ${PHOTO_CAPTION_MAX} characters or less`,
+	)
 
 const BREAKER_COUNT_MESSAGE = `Enter a whole number from 1 to ${BREAKER_COUNT_MAX}`
 
@@ -56,6 +74,8 @@ export const PanelSchema = z.object({
 		DEFAULT_BREAKER_SIZES,
 		'Choose a default breaker size',
 	),
+	// Leaving notes out keeps them as they are
+	notes: NotesSchema.optional(),
 })
 
 const breakerFields = {
@@ -83,6 +103,8 @@ const breakerFields = {
 		.string()
 		.optional()
 		.transform((value) => value || null),
+	// Leaving notes out keeps them as they are
+	notes: NotesSchema.optional(),
 }
 
 /**

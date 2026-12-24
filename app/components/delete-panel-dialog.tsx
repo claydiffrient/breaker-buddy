@@ -28,6 +28,7 @@ export function DeletePanelDialog({
 		location: string
 		breakerCount: number
 		fixtureCount: number
+		photoCount: number
 		fedBy: { panelLabel: string } | null
 	}
 	trigger: React.ReactNode
@@ -60,6 +61,9 @@ export function DeletePanelDialog({
 					<p className="text-muted-foreground">
 						{panel.breakerCount} breaker{panel.breakerCount === 1 ? '' : 's'},{' '}
 						{panel.fixtureCount} fixture{panel.fixtureCount === 1 ? '' : 's'}
+						{panel.photoCount > 0
+							? `, ${panel.photoCount} panel photo${panel.photoCount === 1 ? '' : 's'}`
+							: ''}
 						{panel.fedBy ? ` · fed from ${panel.fedBy.panelLabel}` : ''}
 					</p>
 				</div>

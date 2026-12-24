@@ -81,6 +81,54 @@ export async function uploadNoteImage(
 	return uploadToStorage(file, key)
 }
 
+/** Stores a file that isn't a direct upload, such as a resized photo. */
+export async function saveToStorage(key: string, file: File) {
+	return uploadToStorage(file, key)
+}
+
+/** The stored file's bytes, or null if there is no such file. */
+export async function readFromStorage(key: string) {
+	if (isLocalStorage) {
+		const filePath = getLocalStoragePath(key)
+		if (!filePath) return null
+		try {
+			return new Uint8Array(await fs.readFile(filePath))
+		} catch (error) {
+			if (isFileNotFound(error)) return null
+			throw error
+		}
+	}
+
+	const { url, headers } = getSignedGetRequestInfo(key)
+	const response = await fetch(url, { headers })
+	if (response.status === 404) return null
+	if (!response.ok) throw new Error(`Failed to read object: ${key}`)
+	return new Uint8Array(await response.arrayBuffer())
+}
+
+/** Deletes a stored file. A file that is already gone is not an error. */
+export async function deleteFromStorage(key: string) {
+	if (isLocalStorage) {
+		const filePath = getLocalStoragePath(key)
+		if (!filePath) throw new Error(`Invalid object key: ${key}`)
+		await fs.rm(filePath, { force: true })
+		return
+	}
+
+	const { url, baseHeaders } = getBaseSignedRequestInfo({
+		method: 'DELETE',
+		key,
+	})
+	const response = await fetch(url, { method: 'DELETE', headers: baseHeaders })
+	if (!response.ok && response.status !== 404) {
+		throw new Error(`Failed to delete object: ${key}`)
+	}
+}
+
+function isFileNotFound(error: unknown) {
+	return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
 function hmacSha256(key: string | Buffer, message: string) {
 	const hmac = createHmac('sha256', key)
 	hmac.update(message)
@@ -112,7 +160,7 @@ function getBaseSignedRequestInfo({
 	contentType,
 	uploadDate,
 }: {
-	method: 'GET' | 'PUT'
+	method: 'GET' | 'PUT' | 'DELETE'
 	key: string
 	contentType?: string
 	uploadDate?: string

@@ -8,11 +8,13 @@ import {
 	isTwoPole,
 	secondPoleSlot,
 } from '#app/utils/breaker-rules.ts'
+import { type Photo } from '#app/utils/panel-photos.ts'
 import { slotKey, type SlotSelection } from '#app/utils/panel-slots.ts'
 import {
 	BREAKER_AMPERAGES,
 	BREAKER_LABEL_MAX,
 	FIXTURE_NAME_MAX,
+	NOTES_MAX,
 	type FormResult,
 } from '#app/utils/panel-validation.ts'
 import {
@@ -20,7 +22,8 @@ import {
 	DeleteFixtureDialog,
 	FixtureFormDialog,
 } from './fixture-dialogs.tsx'
-import { ErrorList, Field, SelectField } from './forms.tsx'
+import { ErrorList, Field, SelectField, TextareaField } from './forms.tsx'
+import { PanelPhotos } from './panel-photos.tsx'
 import { type Breaker, slotElementId } from './panel-layout.tsx'
 import { Button } from './ui/button.tsx'
 import {
@@ -45,6 +48,8 @@ export interface SubpanelOption {
 }
 
 export type EditableBreaker = Omit<Breaker, 'fixtures'> & {
+	notes: string
+	photos: Photo[]
 	fixtures: Array<{
 		id: string
 		name: string
@@ -368,6 +373,18 @@ function EditorBody({
 					</div>
 				)}
 
+				<TextareaField
+					labelProps={{ children: 'Notes' }}
+					textareaProps={{
+						id: 'breaker-notes',
+						name: 'notes',
+						placeholder: 'e.g., Shared neutral with slot 7',
+						defaultValue: breaker?.notes ?? '',
+						maxLength: NOTES_MAX,
+					}}
+					errors={errors?.fieldErrors.notes}
+				/>
+
 				<ErrorList
 					errors={[
 						...(errors?.formErrors ?? []),
@@ -408,6 +425,14 @@ function EditorBody({
 					action={`${panelHref}/breakers/${breaker.id}`}
 					breakerOptions={breakerOptions}
 					roomNames={roomNames}
+				/>
+			) : null}
+
+			{breaker ? (
+				<PanelPhotos
+					target={{ breakerId: breaker.id }}
+					photos={breaker.photos}
+					className="mt-8"
 				/>
 			) : null}
 
@@ -465,10 +490,15 @@ function removalWarning(breaker: EditableBreaker) {
 	const name = [breakerSlotName(breaker), breaker.label]
 		.filter(Boolean)
 		.join(' · ')
-	const count = breaker.fixtures.length
-	const fixtures =
-		count > 0 ? ` and its ${count} fixture${count === 1 ? '' : 's'}` : ''
-	return `This deletes ${name}${fixtures}. This can’t be undone.`
+	const counted = (count: number, noun: string) =>
+		count > 0 ? `${count} ${noun}${count === 1 ? '' : 's'}` : null
+	const contents = [
+		counted(breaker.fixtures.length, 'fixture'),
+		counted(breaker.photos.length, 'photo'),
+	]
+		.filter(Boolean)
+		.join(' and ')
+	return `This deletes ${name}${contents ? ` and its ${contents}` : ''}. This can’t be undone.`
 }
 
 /** What a breaker powers, with a field to add to the list. */

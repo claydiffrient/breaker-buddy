@@ -23,6 +23,9 @@ export interface Breaker {
 	subPosition: string
 	subpanel: { id: string; label: string } | null
 	fixtures?: readonly unknown[]
+	/** Leave out where notes and photos aren't shown */
+	notes?: string
+	photos?: readonly unknown[]
 }
 
 interface Panel {
@@ -63,6 +66,8 @@ function describe(breaker: Breaker | undefined) {
 		breakerProtection(breaker)?.long,
 		breaker.subpanel ? `feeds ${breaker.subpanel.label}` : null,
 		isInUse(breaker) ? 'in use' : 'not in use',
+		breaker.notes ? 'has notes' : null,
+		breaker.photos?.length ? 'has photos' : null,
 	]
 		.filter(Boolean)
 		.join(', ')
@@ -195,6 +200,8 @@ export function PanelLayout({
 			protection?.short,
 			breaker.subpanel && breaker.label ? `→ ${breaker.subpanel.label}` : null,
 			isInUse(breaker) ? null : 'Not in use',
+			breaker.notes ? 'Notes' : null,
+			breaker.photos?.length ? 'Photo' : null,
 		]
 			.filter(Boolean)
 			.join(' · ')
