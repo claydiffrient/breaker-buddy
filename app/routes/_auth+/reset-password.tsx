@@ -96,15 +96,15 @@ export default function ResetPasswordPage({
 	})
 
 	return (
-		<div className="container flex flex-col justify-center pt-20 pb-32">
-			<div className="text-center">
+		<div className="flex flex-col">
+			<div>
 				<h1 className="text-h1">Password Reset</h1>
 				<p className="text-body-md text-muted-foreground mt-3">
 					Hi, {loaderData.resetPasswordUsername}. No worries. It happens all the
 					time.
 				</p>
 			</div>
-			<div className="mx-auto mt-16 max-w-sm min-w-full sm:min-w-[368px]">
+			<div className="mt-8">
 				<Form method="POST" {...getFormProps(form)}>
 					<Field
 						labelProps={{

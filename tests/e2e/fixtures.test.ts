@@ -1,10 +1,13 @@
+import { type Page } from '@playwright/test'
 import { prisma } from '#app/utils/db.server.ts'
 import { createPanel, expect, test } from '#tests/playwright-utils.ts'
 
-test('Users can add, rename, move and delete fixtures', async ({
-	page,
-	login,
-}) => {
+/** The pane beside the panel drawing, open on one slot */
+function selectedSlot(page: Page) {
+	return page.getByRole('complementary', { name: 'Selected slot' })
+}
+
+test('Users can rename, move and delete fixtures', async ({ page, login }) => {
 	const user = await login()
 	const panel = await prisma.panel.create({
 		data: {
@@ -14,7 +17,12 @@ test('Users can add, rename, move and delete fixtures', async ({
 			ownerId: user.id,
 			breakers: {
 				create: [
-					{ position: 1, amperage: 20, label: 'Kitchen' },
+					{
+						position: 1,
+						amperage: 20,
+						label: 'Kitchen',
+						fixtures: { create: { name: 'Fridge' } },
+					},
 					{ position: 2, amperage: 15, label: 'Porch' },
 				],
 			},
@@ -22,25 +30,16 @@ test('Users can add, rename, move and delete fixtures', async ({
 		include: { breakers: { orderBy: { position: 'asc' } } },
 	})
 	const [kitchen, porch] = panel.breakers
-	await page.goto(
-		`/users/${user.username}/panels/${panel.id}/breakers/${kitchen!.id}`,
-	)
-	await expect(
-		page.getByRole('heading', { name: 'Slot 1 · Kitchen' }),
-	).toBeVisible()
+	const panelPath = `/users/${user.username}/panels/${panel.id}`
 
-	await page.getByRole('button', { name: 'Add Fixture' }).click()
-	let dialog = page.getByRole('dialog', { name: 'Add Fixture' })
-	await dialog.getByRole('textbox', { name: 'Fixture Name' }).fill('Fridge')
-	await dialog.getByRole('button', { name: 'Add Fixture' }).click()
-	await expect(dialog).toBeHidden()
-	await expect(
-		page.getByRole('listitem').filter({ hasText: 'Fridge' }),
-	).toBeVisible()
+	// A breaker's old page opens its slot
+	await page.goto(`${panelPath}/breakers/${kitchen!.id}`)
+	await expect(page).toHaveURL(`${panelPath}?slot=1`)
+	const pane = selectedSlot(page)
 
 	// Rename it and move it to the porch breaker
-	await page.getByRole('button', { name: 'Edit Fridge' }).click()
-	dialog = page.getByRole('dialog', { name: 'Edit Fixture' })
+	await pane.getByRole('button', { name: 'Edit Fridge' }).click()
+	const dialog = page.getByRole('dialog', { name: 'Edit Fixture' })
 	await dialog
 		.getByRole('textbox', { name: 'Fixture Name' })
 		.fill('Porch light')
@@ -48,30 +47,22 @@ test('Users can add, rename, move and delete fixtures', async ({
 	await page.getByRole('option', { name: 'Main · Slot 2 · Porch' }).click()
 	await dialog.getByRole('button', { name: 'Save Fixture' }).click()
 	await expect(dialog).toBeHidden()
-	await expect(page.getByText('No fixtures on this breaker yet.')).toBeVisible()
-	expect(
-		await prisma.fixture.findMany({
-			where: { breaker: { panel: { ownerId: user.id } } },
+	await expect(pane.getByText('Fridge')).toHaveCount(0)
+	const fixtures = () =>
+		prisma.fixture.findMany({
+			where: { breaker: { panelId: panel.id } },
 			select: { name: true, breakerId: true },
-		}),
-	).toEqual([{ name: 'Porch light', breakerId: porch!.id }])
+		})
+	expect(await fixtures()).toEqual([
+		{ name: 'Porch light', breakerId: porch!.id },
+	])
 
-	// Delete it from the porch breaker's page
-	await page.goto(
-		`/users/${user.username}/panels/${panel.id}/breakers/${porch!.id}`,
-	)
-	await page.getByRole('button', { name: 'Delete Porch light' }).click()
-	await page
-		.getByRole('dialog', { name: 'Delete Fixture' })
-		.getByRole('button', { name: 'Delete Fixture' })
-		.click()
-	await expect(page.getByText('No fixtures on this breaker yet.')).toBeVisible()
-	expect(
-		await prisma.fixture.count({ where: { breakerId: kitchen!.id } }),
-	).toBe(0)
-	expect(await prisma.fixture.count({ where: { breakerId: porch!.id } })).toBe(
-		0,
-	)
+	await page.getByRole('button', { name: /^Slot 2:/ }).click()
+	await pane.getByRole('button', { name: 'Delete Porch light' }).click()
+	const confirm = page.getByRole('dialog', { name: 'Delete Fixture' })
+	await confirm.getByRole('button', { name: 'Delete Fixture' }).click()
+	await expect(confirm).toBeHidden()
+	expect(await fixtures()).toEqual([])
 })
 
 test('Users can list what a breaker powers beside the panel', async ({
@@ -89,7 +80,7 @@ test('Users can list what a breaker powers beside the panel', async ({
 		include: { breakers: true },
 	})
 	await page.goto(`/users/${user.username}/panels/${panel.id}?slot=1`)
-	const pane = page.getByRole('complementary', { name: 'Selected slot' })
+	const pane = selectedSlot(page)
 
 	// Several in a row, without leaving the keyboard
 	const add = pane.getByRole('textbox', { name: 'Add something it powers' })
@@ -155,10 +146,13 @@ test('Fixtures cannot go on a feeder or on another user’s breaker', async ({
 	const lamp = plain.fixtures[0]!
 	const base = `/users/${user.username}/panels/${main.id}/breakers`
 
-	// The feeder's page explains instead of offering to add fixtures
-	await page.goto(`${base}/${feeder.id}`)
-	await expect(page.getByText('This breaker feeds Garage.')).toBeVisible()
-	await expect(page.getByRole('button', { name: 'Add Fixture' })).toHaveCount(0)
+	// The feeder links to its panel instead of offering to add fixtures
+	await page.goto(`/users/${user.username}/panels/${main.id}?slot=1`)
+	const pane = selectedSlot(page)
+	await expect(pane.getByRole('link', { name: 'Feeds Garage →' })).toBeVisible()
+	await expect(
+		pane.getByRole('textbox', { name: 'Add something it powers' }),
+	).toHaveCount(0)
 
 	const onFeeder = await page.request.post(`${base}/${feeder.id}`, {
 		form: { intent: 'create-fixture', name: 'Nope' },
@@ -245,7 +239,7 @@ test('The breakers and fixtures lists and the mobile tab bar', async ({
 	const tabs = page.getByRole('navigation', { name: 'Sections' })
 	await tabs.getByRole('link', { name: 'Breakers' }).click()
 	await expect(page).toHaveURL(`/users/${user.username}/breakers`)
-	await expect(page.getByRole('link', { name: /Slot 4 · Bath/ })).toContainText(
+	await expect(page.getByRole('link', { name: /Bath.*Slot 4/ })).toContainText(
 		'2 fixtures',
 	)
 
@@ -253,7 +247,6 @@ test('The breakers and fixtures lists and the mobile tab bar', async ({
 	await expect(page).toHaveURL(`/users/${user.username}/fixtures`)
 	await page.getByRole('link', { name: /Vanity/ }).click()
 	await expect(
-		page.getByRole('heading', { name: 'Slot 4 · Bath' }),
+		selectedSlot(page).getByRole('heading', { name: 'Bath' }),
 	).toBeVisible()
-	await expect(tabs).toBeVisible()
 })

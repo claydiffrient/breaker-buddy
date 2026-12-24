@@ -1,6 +1,11 @@
 import { data, Link, redirect, useFetcher } from 'react-router'
 import { z } from 'zod'
 import { ErrorList } from '#app/components/forms.tsx'
+import {
+	breakerPath,
+	LinkList,
+	LinkRow,
+} from '#app/components/breaker-list.tsx'
 import { MobileTabBar } from '#app/components/mobile-tab-bar.tsx'
 import {
 	DeleteRoomDialog,
@@ -132,7 +137,7 @@ export default function RoomRoute({ loaderData }: Route.ComponentProps) {
 	const { room, panels, unassigned, username } = loaderData
 
 	return (
-		<div className="container pt-8 pb-12 sm:pt-12">
+		<div className="container max-w-4xl pt-8 pb-12">
 			<Link
 				to={`/users/${username}/rooms`}
 				className="text-muted-foreground hover:text-foreground mb-4 inline-flex items-center text-sm"
@@ -191,30 +196,17 @@ export default function RoomRoute({ loaderData }: Route.ComponentProps) {
 									</span>
 								) : null}
 							</h2>
-							<ul className="divide-y rounded-lg border">
+							<LinkList>
 								{panel.breakers.map((breaker) => (
-									<li key={breaker.id}>
-										<Link
-											to={`/users/${username}/panels/${panel.id}/breakers/${breaker.id}`}
-											className="hover:bg-muted/50 flex items-center justify-between gap-4 px-4 py-3"
-										>
-											<span>
-												<span className="font-medium">
-													{breakerSlotName(breaker)}
-													{breaker.label ? ` · ${breaker.label}` : ''}
-												</span>
-												<span className="text-muted-foreground block text-sm">
-													{breaker.amperage}A ·{' '}
-													{breaker.fixtures.map((f) => f.name).join(', ')}
-												</span>
-											</span>
-											<span aria-hidden className="text-muted-foreground">
-												→
-											</span>
-										</Link>
-									</li>
+									<LinkRow
+										key={breaker.id}
+										to={breakerPath(username, panel.id, breaker)}
+										title={breaker.label ?? 'Unlabeled'}
+										details={breaker.fixtures.map((f) => f.name).join(', ')}
+										breaker={breaker}
+									/>
 								))}
-							</ul>
+							</LinkList>
 						</section>
 					))}
 				</div>
@@ -242,7 +234,7 @@ function AssignFixtures({
 				Fixtures without a room
 			</h2>
 			<fetcher.Form method="post">
-				<ul className="mb-4 divide-y rounded-lg border">
+				<ul className="bg-card mb-4 divide-y rounded-lg border">
 					{fixtures.map((fixture) => (
 						<li key={fixture.id}>
 							<label className="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-4 py-3">

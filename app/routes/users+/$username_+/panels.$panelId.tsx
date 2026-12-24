@@ -59,7 +59,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 						select: {
 							id: true,
 							name: true,
-							room: { select: { name: true } },
+							room: { select: { id: true, name: true } },
 						},
 					},
 					subpanel: { select: { id: true, label: true } },
