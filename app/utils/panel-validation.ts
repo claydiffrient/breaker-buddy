@@ -27,6 +27,26 @@ function oneOf<T extends number>(values: readonly T[], message: string) {
 		.refine((value): value is T => values.includes(value as T), { message })
 }
 
+/**
+ * A whole number that may be left blank. Blank clears it; leaving it out means
+ * "don't change it".
+ */
+function optionalWholeNumber(max: number, message: string) {
+	return z.preprocess(
+		(value) =>
+			typeof value === 'string' && value.trim() === '' ? null : value,
+		z.coerce
+			.number({ error: message })
+			.int(message)
+			.min(1, message)
+			.max(max, message)
+			.nullish(),
+	)
+}
+
+export const FLOOR_AREA_MAX = 50_000
+export const FIXTURE_WATTS_MAX = 50_000
+
 const BREAKER_COUNT_MESSAGE = `Enter a whole number from 1 to ${BREAKER_COUNT_MAX}`
 
 export const PanelSchema = z.object({
@@ -55,6 +75,10 @@ export const PanelSchema = z.object({
 	defaultBreakerSize: oneOf(
 		DEFAULT_BREAKER_SIZES,
 		'Choose a default breaker size',
+	),
+	floorArea: optionalWholeNumber(
+		FLOOR_AREA_MAX,
+		`Enter a whole number up to ${FLOOR_AREA_MAX.toLocaleString('en-US')}, or leave it blank`,
 	),
 })
 
@@ -185,6 +209,11 @@ export const FixtureRoomSchema = z
 	.max(ROOM_NAME_MAX, `Room must be ${ROOM_NAME_MAX} characters or less`)
 	.optional()
 
+export const FixtureWattsSchema = optionalWholeNumber(
+	FIXTURE_WATTS_MAX,
+	`Enter whole watts up to ${FIXTURE_WATTS_MAX.toLocaleString('en-US')}, or leave it blank`,
+)
+
 export const RoomActionSchema = z.discriminatedUnion('intent', [
 	z.object({ intent: z.literal('rename-room'), name: RoomNameSchema }),
 	z.object({ intent: z.literal('delete-room') }),
@@ -201,12 +230,14 @@ export const FixtureActionSchema = z.discriminatedUnion('intent', [
 		intent: z.literal('create-fixture'),
 		name: FixtureNameSchema,
 		room: FixtureRoomSchema,
+		watts: FixtureWattsSchema,
 	}),
 	z.object({
 		intent: z.literal('update-fixture'),
 		fixtureId: z.string().min(1, 'Fixture ID is required'),
 		name: FixtureNameSchema,
 		room: FixtureRoomSchema,
+		watts: FixtureWattsSchema,
 		// Moving the fixture to another of the user's breakers
 		breakerId: z.string().min(1, 'Choose a breaker'),
 	}),
@@ -241,12 +272,14 @@ export const UnmappedFixtureActionSchema = z.discriminatedUnion('intent', [
 		intent: z.literal('create-fixture'),
 		name: FixtureNameSchema,
 		room: FixtureRoomSchema,
+		watts: FixtureWattsSchema,
 	}),
 	z.object({
 		intent: z.literal('update-fixture'),
 		fixtureId: z.string().min(1, 'Fixture ID is required'),
 		name: FixtureNameSchema,
 		room: FixtureRoomSchema,
+		watts: FixtureWattsSchema,
 	}),
 	z.object({
 		intent: z.literal('delete-fixture'),

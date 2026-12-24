@@ -8,6 +8,7 @@ import {
 	isTwoPole,
 	secondPoleSlot,
 } from '#app/utils/breaker-rules.ts'
+import { checkBreaker } from '#app/utils/load-checks.ts'
 import { slotKey, type SlotSelection } from '#app/utils/panel-slots.ts'
 import {
 	BREAKER_AMPERAGES,
@@ -23,6 +24,7 @@ import {
 } from './fixture-dialogs.tsx'
 import { ErrorList, Field, SelectField } from './forms.tsx'
 import { type Breaker, slotElementId } from './panel-layout.tsx'
+import { BreakerWarnings } from './panel-checks.tsx'
 import { Button } from './ui/button.tsx'
 import {
 	Dialog,
@@ -41,6 +43,7 @@ import { StatusButton } from './ui/status-button.tsx'
 export interface SubpanelOption {
 	id: string
 	label: string
+	panelAmperage: number
 	/** id of the breaker that already feeds this panel, if any */
 	fedById: string | null
 }
@@ -49,6 +52,7 @@ export type EditableBreaker = Omit<Breaker, 'fixtures'> & {
 	fixtures: Array<{
 		id: string
 		name: string
+		watts: number | null
 		room: { id: string; name: string } | null
 	}>
 }
@@ -58,6 +62,8 @@ interface BreakerEditorProps {
 	/** The panel page, which breakers are saved to */
 	panelHref: string
 	defaultBreakerSize: number
+	/** The panel's rating, which breaker sizes are checked against */
+	panelAmperage: number
 	/** The panel's slot numbering, which decides a 2-pole's second slot */
 	panelLayout: string
 	subpanelOptions: SubpanelOption[]
@@ -171,6 +177,7 @@ function EditorBody({
 	selection,
 	panelHref,
 	defaultBreakerSize,
+	panelAmperage,
 	panelLayout,
 	subpanelOptions,
 	breakerOptions,
@@ -189,6 +196,9 @@ function EditorBody({
 	const addingTandemHalf = !breaker && !!partner
 	const [type, setType] = useState<string>(
 		breaker?.type ?? partner?.type ?? 'SINGLE_POLE',
+	)
+	const [amperage, setAmperage] = useState(
+		String(breaker?.amperage ?? defaultBreakerSize),
 	)
 	const pendingIntent =
 		fetcher.state === 'idle' ? undefined : fetcher.formData?.get('intent')
@@ -214,6 +224,24 @@ function EditorBody({
 	const feedable = subpanelOptions.filter(
 		(option) => !option.fedById || option.fedById === breaker?.id,
 	)
+	const [subpanelId, setSubpanelId] = useState(
+		breaker?.subpanel?.id ?? feedable[0]?.id,
+	)
+	// Checked as the form is filled in, so a mismatch shows before saving
+	const subpanel =
+		type === 'SUBPANEL_FEEDER'
+			? (feedable.find((option) => option.id === subpanelId) ?? null)
+			: null
+	const warnings = checkBreaker({
+		breaker: {
+			type,
+			amperage: Number(amperage),
+			subpanel,
+			fixtures: breaker?.fixtures ?? [],
+		},
+		panelAmperage,
+		subpanelAmperage: subpanel?.panelAmperage,
+	})
 
 	return (
 		<>
@@ -268,7 +296,8 @@ function EditorBody({
 					labelProps={{ children: 'Size' }}
 					selectProps={{
 						name: 'amperage',
-						defaultValue: String(breaker?.amperage ?? defaultBreakerSize),
+						defaultValue: amperage,
+						onValueChange: setAmperage,
 					}}
 					options={amperageOptions}
 					placeholder="Select a size"
@@ -340,7 +369,8 @@ function EditorBody({
 							labelProps={{ children: 'Feeds panel' }}
 							selectProps={{
 								name: 'subpanelId',
-								defaultValue: breaker?.subpanel?.id ?? feedable[0]!.id,
+								defaultValue: subpanelId,
+								onValueChange: setSubpanelId,
 							}}
 							options={feedable.map((option) => ({
 								value: option.id,
@@ -376,6 +406,8 @@ function EditorBody({
 						...(errors?.fieldErrors.breakerId ?? []),
 					]}
 				/>
+
+				<BreakerWarnings warnings={warnings} className="mb-4" />
 
 				<StatusButton
 					type="submit"
@@ -507,6 +539,12 @@ function Fixtures({
 					>
 						<span className="min-w-0 wrap-anywhere">
 							{fixture.name}
+							{fixture.watts ? (
+								<span className="text-muted-foreground text-sm">
+									{' '}
+									· {fixture.watts.toLocaleString('en-US')} W
+								</span>
+							) : null}
 							{fixture.room ? (
 								<Link
 									to={`../../rooms/${fixture.room.id}`}

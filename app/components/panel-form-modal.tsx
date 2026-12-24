@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useFetcher } from 'react-router'
 import {
 	BREAKER_COUNT_MAX,
 	DEFAULT_BREAKER_SIZES,
+	FLOOR_AREA_MAX,
 	LAYOUTS,
 	PANEL_AMPERAGES,
 	PANEL_LABEL_MAX,
@@ -30,6 +31,7 @@ export interface PanelFormValues {
 	layout: string
 	panelAmperage: number
 	defaultBreakerSize: number
+	floorArea: number | null
 }
 
 /**
@@ -52,6 +54,7 @@ export function PanelFormModal({
 	const result = fetcher.data !== dataAtOpen ? fetcher.data : undefined
 	const errors = result?.status === 'error' ? result : undefined
 	const isEditing = !!panel
+	const floorAreaHelpId = useId()
 	// Close once a submission from this dialog succeeds
 	const dialogOpen =
 		open && !(fetcher.state === 'idle' && result?.status === 'success')
@@ -179,6 +182,33 @@ export function PanelFormModal({
 						options={defaultBreakerSizeOptions}
 						placeholder="Select default breaker size"
 					/>
+
+					<div>
+						<Field
+							labelProps={{ children: 'Home floor area in sq ft (optional)' }}
+							inputProps={{
+								name: 'floorArea',
+								type: 'number',
+								min: 1,
+								max: FLOOR_AREA_MAX,
+								placeholder: 'e.g., 1800',
+								defaultValue: panel?.floorArea ?? '',
+								// An error takes the place of the help text
+								...(errors?.fieldErrors.floorArea
+									? {}
+									: { 'aria-describedby': floorAreaHelpId }),
+							}}
+							errors={errors?.fieldErrors.floorArea}
+						/>
+						{errors?.fieldErrors.floorArea ? null : (
+							<p
+								id={floorAreaHelpId}
+								className="text-muted-foreground -mt-6 text-xs"
+							>
+								Only for a home’s main panel. It’s used to estimate the load.
+							</p>
+						)}
+					</div>
 
 					<ErrorList errors={errors?.formErrors} />
 

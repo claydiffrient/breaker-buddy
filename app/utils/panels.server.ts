@@ -25,6 +25,7 @@ import { prisma } from './db.server.ts'
 import {
 	FixtureNameSchema,
 	FixtureRoomSchema,
+	FixtureWattsSchema,
 	getBreakerSchema,
 	MapBreakerSchema,
 	PanelSchema,
@@ -616,12 +617,20 @@ export async function createFixture(
 		breakerId,
 		name,
 		room,
-	}: { breakerId: string | null; name: unknown; room?: unknown },
+		watts,
+	}: {
+		breakerId: string | null
+		name: unknown
+		room?: unknown
+		watts?: unknown
+	},
 ): Promise<ServiceResult<{ id: string }>> {
 	const parsedName = FixtureNameSchema.safeParse(name)
 	if (!parsedName.success) return invalidField('name', parsedName.error)
 	const parsedRoom = FixtureRoomSchema.safeParse(room)
 	if (!parsedRoom.success) return invalidField('room', parsedRoom.error)
+	const parsedWatts = FixtureWattsSchema.safeParse(watts)
+	if (!parsedWatts.success) return invalidField('watts', parsedWatts.error)
 	if (breakerId !== null) {
 		const breaker = await findFixtureBreaker(userId, breakerId)
 		if (!breaker.ok) return breaker
@@ -630,6 +639,7 @@ export async function createFixture(
 		data: {
 			name: parsedName.data,
 			...fixturePlace(userId, breakerId),
+			watts: parsedWatts.data,
 			roomId: await resolveRoomId(userId, parsedRoom.data),
 		},
 		select: { id: true },
@@ -641,7 +651,8 @@ export async function createFixture(
  * Renames a fixture and/or moves it to another of the user's breakers, or to
  * no breaker when `breakerId` is null. `room`
  * is a room's name: a new name creates the room, blank takes the fixture out of
- * its room, and leaving it out keeps the room as it is. Pass
+ * its room, and leaving it out keeps the room as it is. `watts` works the same
+ * way. Pass
  * `onBreakerId` to only change a fixture that's on that breaker.
  */
 export async function updateFixture(
@@ -651,11 +662,13 @@ export async function updateFixture(
 		name,
 		breakerId,
 		room,
+		watts,
 		onBreakerId,
 	}: {
 		fixtureId: string
 		name: unknown
 		room?: unknown
+		watts?: unknown
 		breakerId: string | null
 		onBreakerId?: string
 	},
@@ -664,6 +677,8 @@ export async function updateFixture(
 	if (!parsedName.success) return invalidField('name', parsedName.error)
 	const parsedRoom = FixtureRoomSchema.safeParse(room)
 	if (!parsedRoom.success) return invalidField('room', parsedRoom.error)
+	const parsedWatts = FixtureWattsSchema.safeParse(watts)
+	if (!parsedWatts.success) return invalidField('watts', parsedWatts.error)
 	if (breakerId !== null) {
 		const target = await findFixtureBreaker(userId, breakerId)
 		if (!target.ok) return target
@@ -679,6 +694,7 @@ export async function updateFixture(
 		data: {
 			name: parsedName.data,
 			...fixturePlace(userId, breakerId),
+			watts: parsedWatts.data,
 			roomId: await resolveRoomId(userId, parsedRoom.data),
 		},
 	})
