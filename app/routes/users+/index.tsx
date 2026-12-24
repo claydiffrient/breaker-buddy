@@ -29,7 +29,12 @@ export default function UsersRoute({ loaderData }: Route.ComponentProps) {
 		<div className="container mt-36 mb-48 flex flex-col items-center justify-center gap-6">
 			<h1 className="text-h1">Breaker Buddy Users</h1>
 			<div className="w-full max-w-[700px]">
-				<SearchBar status={loaderData.status} autoFocus autoSubmit />
+				<SearchBar
+					action="/users"
+					status={loaderData.status}
+					autoFocus
+					autoSubmit
+				/>
 			</div>
 			<main>
 				{loaderData.status === 'idle' ? (
