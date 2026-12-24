@@ -7,6 +7,7 @@ import {
 	createFixture,
 	createRoom,
 	deleteRoom,
+	fillPanel,
 	renameRoom,
 	updateFixture,
 	updatePanel,
@@ -246,4 +247,150 @@ test('rooms are private to their owner', async () => {
 		}),
 	).toMatchObject(notFound)
 	expect(await roomOf(theirFixture)).toMatchObject({ ownerId: theirs.userId })
+})
+
+describe('filling a whole panel', () => {
+	const line = {
+		subPosition: '',
+		type: 'SINGLE_POLE',
+		label: '',
+		amperage: 20,
+		gfci: false,
+		afci: false,
+	}
+
+	async function createOwnedPanel(breakers: object[] = []) {
+		const user = await prisma.user.create({
+			data: { ...createUser(), roles: { connect: { name: 'user' } } },
+			select: { id: true },
+		})
+		const panel = await prisma.panel.create({
+			data: {
+				...createPanel(),
+				breakerCount: 8,
+				ownerId: user.id,
+				breakers: {
+					create: breakers.map((b) => ({ amperage: 20, ...b })) as [],
+				},
+			},
+			select: { id: true, breakers: { orderBy: { position: 'asc' } } },
+		})
+		const saved = () =>
+			prisma.breaker.findMany({
+				where: { panelId: panel.id },
+				orderBy: [{ position: 'asc' }, { subPosition: 'asc' }],
+			})
+		return { user, panel, saved }
+	}
+
+	test('adds and changes breakers together', async () => {
+		const { user, panel, saved } = await createOwnedPanel([
+			{ position: 1, label: 'Ktchen', isOccupied: true },
+		])
+		const result = await fillPanel(user.id, panel.id, {
+			lines: [
+				{
+					...line,
+					key: '1',
+					position: 1,
+					breakerId: panel.breakers[0]!.id,
+					label: 'Kitchen',
+					gfci: true,
+				},
+				{ ...line, key: '2', position: 2, type: 'DOUBLE_POLE', amperage: 30 },
+				{
+					...line,
+					key: '3',
+					position: 3,
+					type: 'TANDEM_VERTICAL',
+					subPosition: 'A',
+					label: 'Hall',
+				},
+				{
+					...line,
+					key: '3B',
+					position: 3,
+					type: 'TANDEM_VERTICAL',
+					subPosition: 'B',
+					label: 'Spare',
+				},
+			],
+		})
+		expect(result).toEqual({ ok: true, value: { added: 3, changed: 1 } })
+		expect(await saved()).toMatchObject([
+			{ position: 1, label: 'Kitchen', gfci: true, isOccupied: true },
+			{ position: 2, positionEnd: 4, poles: 2, amperage: 30, label: null },
+			{ position: 3, subPosition: 'A', label: 'Hall', isOccupied: true },
+			{ position: 3, subPosition: 'B', label: 'Spare', isOccupied: false },
+		])
+	})
+
+	test('saves nothing when one line doesn’t fit', async () => {
+		const { user, panel, saved } = await createOwnedPanel([{ position: 4 }])
+		const result = await fillPanel(user.id, panel.id, {
+			lines: [
+				{ ...line, key: '1', position: 1, label: 'Kitchen' },
+				{ ...line, key: '2', position: 2, type: 'DOUBLE_POLE' },
+			],
+		})
+		expect(result).toMatchObject({
+			ok: false,
+			fieldErrors: {
+				'2': [expect.stringContaining('Slot 4 is already taken')],
+			},
+		})
+		expect(await saved()).toHaveLength(1)
+	})
+
+	test('can’t change another user’s breakers', async () => {
+		const { user, panel } = await createOwnedPanel()
+		const other = await createOwnedPanel([{ position: 1, label: 'Theirs' }])
+		const lines = [
+			{
+				...line,
+				key: '1',
+				position: 1,
+				breakerId: other.panel.breakers[0]!.id,
+				label: 'Mine',
+			},
+		]
+		expect(await fillPanel(user.id, panel.id, { lines })).toMatchObject({
+			ok: false,
+		})
+		expect(await fillPanel(user.id, other.panel.id, { lines })).toMatchObject({
+			ok: false,
+			status: 404,
+		})
+		expect(await other.saved()).toMatchObject([{ label: 'Theirs' }])
+	})
+
+	test('naming a spare puts it in use, and other edits leave that alone', async () => {
+		const { user, panel, saved } = await createOwnedPanel([
+			{ position: 1, label: 'Spare', isOccupied: false },
+			{ position: 2, label: 'Old dryer', isOccupied: false },
+		])
+		await fillPanel(user.id, panel.id, {
+			lines: [
+				{
+					...line,
+					key: '1',
+					position: 1,
+					breakerId: panel.breakers[0]!.id,
+					label: 'Shed',
+				},
+				{
+					...line,
+					key: '2',
+					position: 2,
+					breakerId: panel.breakers[1]!.id,
+					label: 'Old dryer',
+					amperage: 30,
+				},
+			],
+		})
+		expect(await saved()).toMatchObject([
+			{ label: 'Shed', isOccupied: true },
+			{ label: 'Old dryer', amperage: 30, isOccupied: false },
+		])
+	})
 })

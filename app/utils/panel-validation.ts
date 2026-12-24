@@ -112,6 +112,45 @@ export function getBreakerSchema(breakerCount: number) {
 	])
 }
 
+/**
+ * The changed lines of a panel's quick fill. A line with a `breakerId` changes
+ * that breaker; the others add one. Feeders are left out because a new one
+ * needs a panel to feed.
+ */
+export const QuickFillSchema = z.object({
+	lines: z
+		.array(
+			z.object({
+				key: z.string().max(10),
+				breakerId: z.string().min(1).optional(),
+				position: z.number().int().min(1),
+				type: z.enum(BREAKER_TYPES, { error: 'Choose a breaker type' }),
+				subPosition: breakerFields.subPosition,
+				label: breakerFields.label,
+				amperage: breakerFields.amperage,
+				gfci: breakerFields.gfci,
+				afci: breakerFields.afci,
+			}),
+		)
+		.min(1, 'Nothing to save')
+		// Every slot holding a tandem
+		.max(BREAKER_COUNT_MAX * 2),
+})
+
+/** One line before validation. */
+export interface QuickFillLineInput {
+	/** Names the line in the errors that come back */
+	key: string
+	breakerId?: string
+	position: number
+	type: string
+	subPosition: string
+	label: string
+	amperage: number
+	gfci: boolean
+	afci: boolean
+}
+
 export type FieldErrors = Partial<Record<string, string[]>>
 
 export type FormResult =
