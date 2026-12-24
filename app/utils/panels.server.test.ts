@@ -9,6 +9,7 @@ import {
 	deleteRoom,
 	moveBreaker,
 	placeBreakers,
+	mapBreaker,
 	renameRoom,
 	updateFixture,
 	updatePanel,
@@ -381,4 +382,126 @@ test('rooms are private to their owner', async () => {
 		}),
 	).toMatchObject(notFound)
 	expect(await roomOf(theirFixture)).toMatchObject({ ownerId: theirs.userId })
+})
+
+describe('mapping a breaker', () => {
+	async function insertHome() {
+		const { userId, breakerId } = await createUserWithBreaker()
+		const { panelId } = await prisma.breaker.findUniqueOrThrow({
+			where: { id: breakerId },
+		})
+		const other = await prisma.breaker.create({
+			data: { panelId, position: 20, amperage: 15 },
+		})
+		const add = (name: string, on: string | null) =>
+			prisma.fixture.create({
+				data: on ? { name, breakerId: on } : { name, ownerId: userId },
+			})
+		return { userId, panelId, breakerId, otherId: other.id, add }
+	}
+
+	async function placeOf(id: string) {
+		return prisma.fixture.findUniqueOrThrow({
+			where: { id },
+			select: { breakerId: true, ownerId: true },
+		})
+	}
+
+	test('moves ticked fixtures onto it and unticked ones off it', async () => {
+		const { userId, panelId, breakerId, otherId, add } = await insertHome()
+		const found = await add('Disposal', null)
+		const misplaced = await add('Fridge', otherId)
+		const wrong = await add('Porch light', breakerId)
+		// Added in another tab after the form was loaded
+		const unseen = await add('Kettle', breakerId)
+
+		expect(
+			await mapBreaker(userId, {
+				panelId,
+				breakerId,
+				label: ' Kitchen ',
+				fixtureIds: [found.id, misplaced.id],
+				previousFixtureIds: [wrong.id],
+				newFixtures: [
+					{ name: 'Toaster', room: 'Kitchen' },
+					{ name: 'Clock', room: 'kitchen' },
+					{ name: ' ', room: 'Kitchen' },
+				],
+			}),
+		).toMatchObject({ ok: true })
+
+		const here = { breakerId, ownerId: null }
+		expect(await placeOf(found.id)).toEqual(here)
+		expect(await placeOf(misplaced.id)).toEqual(here)
+		expect(await placeOf(unseen.id)).toEqual(here)
+		expect(await placeOf(wrong.id)).toEqual({
+			breakerId: null,
+			ownerId: userId,
+		})
+		const breaker = await prisma.breaker.findUniqueOrThrow({
+			where: { id: breakerId },
+			include: { fixtures: { orderBy: { name: 'asc' } } },
+		})
+		expect(breaker.fixtures.map((f) => f.name)).toEqual([
+			'Clock',
+			'Disposal',
+			'Fridge',
+			'Kettle',
+			'Toaster',
+		])
+		expect(breaker.label).toBe('Kitchen')
+		expect(breaker.mappedAt).not.toBeNull()
+		expect(await prisma.room.count({ where: { ownerId: userId } })).toBe(1)
+	})
+
+	test('can’t touch another user’s breakers or fixtures', async () => {
+		const mine = await insertHome()
+		const theirs = await insertHome()
+		const unmapped = await theirs.add('Lamp', null)
+		const mapped = await theirs.add('Oven', theirs.breakerId)
+		const input = {
+			label: '',
+			fixtureIds: [unmapped.id, mapped.id],
+			previousFixtureIds: [mapped.id],
+			newFixtures: [],
+		}
+
+		expect(
+			await mapBreaker(mine.userId, {
+				...input,
+				panelId: theirs.panelId,
+				breakerId: theirs.breakerId,
+			}),
+		).toMatchObject({ ok: false, status: 404 })
+		await mapBreaker(mine.userId, {
+			...input,
+			panelId: mine.panelId,
+			breakerId: mine.breakerId,
+		})
+		expect(await placeOf(unmapped.id)).toEqual({
+			breakerId: null,
+			ownerId: theirs.userId,
+		})
+		expect(await placeOf(mapped.id)).toEqual({
+			breakerId: theirs.breakerId,
+			ownerId: null,
+		})
+	})
+})
+
+test('a fixture without a breaker can be edited and then put on one', async () => {
+	const { userId, breakerId } = await createUserWithBreaker()
+	const created = await createFixture(userId, { breakerId: null, name: 'Fan' })
+	if (!created.ok) throw new Error('Fixture was not created')
+	const fixtureId = created.value.id
+
+	await updateFixture(userId, { fixtureId, breakerId: null, name: 'Big fan' })
+	expect(
+		await prisma.fixture.findUniqueOrThrow({ where: { id: fixtureId } }),
+	).toMatchObject({ name: 'Big fan', breakerId: null, ownerId: userId })
+
+	await updateFixture(userId, { fixtureId, breakerId, name: 'Big fan' })
+	expect(
+		await prisma.fixture.findUniqueOrThrow({ where: { id: fixtureId } }),
+	).toMatchObject({ breakerId, ownerId: null })
 })

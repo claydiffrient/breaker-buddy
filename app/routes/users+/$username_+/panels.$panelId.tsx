@@ -273,6 +273,11 @@ export default function PanelDetailRoute({ loaderData }: Route.ComponentProps) {
 						</div>
 						<div className="flex flex-wrap gap-2">
 							<Button asChild variant="outline" size="sm">
+								<Link to={`${panelHref}/map`}>
+									<Icon name="lightning-bolt">Map circuits</Icon>
+								</Link>
+							</Button>
+							<Button asChild variant="outline" size="sm">
 								<Link to={`${panelHref}/directory`}>
 									<Icon name="file-text">Print directory</Icon>
 								</Link>

@@ -53,8 +53,9 @@ export function FixtureFormDialog({
 	trigger,
 }: {
 	fixture?: { id: string; name: string; room: { name: string } | null }
-	breakerId: string
-	breakerOptions: BreakerOption[]
+	/** Leave both out for a fixture whose breaker isn't known yet */
+	breakerId?: string
+	breakerOptions?: BreakerOption[]
 	/** The breaker's own route, when used on another page */
 	action?: string
 	/** Rooms to suggest; typing any other name creates that room */
@@ -75,7 +76,9 @@ export function FixtureFormDialog({
 					</DialogTitle>
 					<DialogDescription>
 						{isEditing
-							? 'Rename the fixture, change its room or move it to another breaker.'
+							? breakerOptions
+								? 'Rename the fixture, change its room or move it to another breaker.'
+								: 'Rename the fixture or change its room.'
 							: 'Name something this breaker powers.'}
 					</DialogDescription>
 				</DialogHeader>
@@ -116,7 +119,7 @@ export function FixtureFormDialog({
 							<option key={name} value={name} />
 						))}
 					</datalist>
-					{isEditing ? (
+					{isEditing && breakerOptions ? (
 						<SelectField
 							labelProps={{ children: 'Breaker' }}
 							selectProps={{ name: 'breakerId', defaultValue: breakerId }}

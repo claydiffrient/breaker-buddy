@@ -33,6 +33,7 @@ import {
 	deletePanel,
 	failureMessage,
 	moveBreaker,
+	ownFixtures,
 	updateFixture,
 	updatePanel,
 	type ServiceResult,
@@ -194,14 +195,17 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Search',
 			description:
-				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. Use this to answer questions like "which breaker is the dishwasher on?".',
+				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. fixturesWithoutBreaker lists matches whose breaker isn’t known yet; update_fixture puts one on a breaker. Use this to answer questions like "which breaker is the dishwasher on?".',
 			inputSchema: {
 				query: z.string().min(1).describe('Text to look for'),
 			},
 			annotations: READ_ONLY,
 		},
 		async ({ query }) => {
-			const { panels, breakers, fixtures } = await searchPanels(userId, query)
+			const { panels, breakers, fixtures, unmapped } = await searchPanels(
+				userId,
+				query,
+			)
 			return json({
 				panels: panels.map((p) => ({
 					id: p.id,
@@ -226,6 +230,11 @@ export function createMcpServer(userId: string) {
 						id: fixture.breaker.panel.id,
 						name: fixture.breaker.panel.label,
 					},
+				})),
+				fixturesWithoutBreaker: unmapped.map((fixture) => ({
+					id: fixture.id,
+					name: fixture.name,
+					room: fixture.room?.name ?? '',
 				})),
 			})
 		},
@@ -557,7 +566,7 @@ export function createMcpServer(userId: string) {
 		},
 		async ({ fixtureId, name, breakerId, room }) => {
 			const fixture = await prisma.fixture.findFirst({
-				where: { id: fixtureId, breaker: { panel: { ownerId: userId } } },
+				where: { id: fixtureId, ...ownFixtures(userId) },
 				select: { name: true, breakerId: true },
 			})
 			if (!fixture) return error('Fixture not found')
