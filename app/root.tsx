@@ -19,7 +19,7 @@ import { EpicProgress } from './components/progress-bar.tsx'
 import { SearchBar } from './components/search-bar.tsx'
 import { useToast } from './components/toaster.tsx'
 import { Button } from './components/ui/button.tsx'
-import { href as iconsHref } from './components/ui/icon.tsx'
+import { href as iconsHref, Icon } from './components/ui/icon.tsx'
 import { EpicToaster } from './components/ui/sonner.tsx'
 import { UserDropdown } from './components/user-dropdown.tsx'
 import {
@@ -195,10 +195,9 @@ function App() {
 	const user = useOptionalUser()
 	const theme = useTheme()
 	const matches = useMatches()
-	const isOnSearchPage = matches.find((m) => m.id === 'routes/users+/index')
-	// Search bar temporarily removed but component kept for future use
-	// const searchBar = isOnSearchPage ? null : <SearchBar status="idle" />
-	const searchBar = null
+	// The search page has its own, larger search box
+	const isOnSearchPage = matches.some((m) => m.id === 'routes/search')
+	const showSearch = user && !isOnSearchPage
 	useToast(data.toast)
 
 	return (
@@ -212,9 +211,28 @@ function App() {
 					<nav className="flex flex-wrap items-center justify-between gap-4 sm:flex-nowrap md:gap-8">
 						<Logo />
 						<div className="ml-auto hidden max-w-sm flex-1 sm:block">
-							{searchBar}
+							{showSearch ? (
+								<SearchBar
+									action="/search"
+									label="Search your panels"
+									status="idle"
+								/>
+							) : null}
 						</div>
-						<div className="flex items-center gap-10">
+						<div className="flex items-center gap-2">
+							{showSearch ? (
+								<Button
+									asChild
+									variant="ghost"
+									size="icon"
+									className="sm:hidden"
+								>
+									<Link to="/search">
+										<Icon name="magnifying-glass" size="md" />
+										<span className="sr-only">Search your panels</span>
+									</Link>
+								</Button>
+							) : null}
 							{user ? (
 								<UserDropdown />
 							) : (
@@ -223,7 +241,6 @@ function App() {
 								</Button>
 							)}
 						</div>
-						<div className="block w-full sm:hidden">{searchBar}</div>
 					</nav>
 				</header>
 
