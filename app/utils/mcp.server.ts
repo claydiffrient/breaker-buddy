@@ -37,7 +37,7 @@ import {
 } from './panels.server.ts'
 import { searchPanels } from './search.server.ts'
 
-const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), and a subpanel feeder breaker can supply another panel.
+const SERVER_INSTRUCTIONS = `Breaker Buddy tracks the electrical panels in a home: each panel has numbered breaker slots, each breaker can have fixtures (the lights, outlets and appliances it powers), each fixture can be in a room, and a subpanel feeder breaker can supply another panel.
 
 A panel's layout says how its slots are numbered:
 - "Odd | Even": odd slots run down the left, even slots down the right, so the slot directly below N is N + 2. A double-pole breaker or subpanel feeder at slot N also takes slot N + 2.
@@ -192,7 +192,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Search',
 			description:
-				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. Use this to answer questions like "which breaker is the dishwasher on?".',
+				'Find panels by name or location, breakers by label, GFCI/AFCI protection or the panel they feed, and fixtures by name or room (case-insensitive). With several words, every word must match, and some can match the breaker or panel instead: "garage light" finds the light on a breaker in the Garage panel. Use this to answer questions like "which breaker is the dishwasher on?".',
 			inputSchema: {
 				query: z.string().min(1).describe('Text to look for'),
 			},
@@ -213,6 +213,7 @@ export function createMcpServer(userId: string) {
 				fixtures: fixtures.map((fixture) => ({
 					id: fixture.id,
 					name: fixture.name,
+					room: fixture.room?.name ?? '',
 					breaker: {
 						id: fixture.breaker.id,
 						slot: breakerSlotName(fixture.breaker),
@@ -223,6 +224,66 @@ export function createMcpServer(userId: string) {
 						id: fixture.breaker.panel.id,
 						name: fixture.breaker.panel.label,
 					},
+				})),
+			})
+		},
+	)
+
+	server.registerTool(
+		'list_rooms',
+		{
+			title: 'List rooms',
+			description:
+				'List every room with the breakers that serve it and the fixtures on each. Use this to answer questions like "which breakers do I turn off to work in the kitchen?". Fixtures without a room aren’t included.',
+			annotations: READ_ONLY,
+		},
+		async () => {
+			const rooms = await prisma.room.findMany({
+				where: { ownerId: userId },
+				orderBy: { name: 'asc' },
+				select: { id: true, name: true },
+			})
+			const breakers = await prisma.breaker.findMany({
+				where: {
+					panel: { ownerId: userId },
+					fixtures: { some: { roomId: { not: null } } },
+				},
+				orderBy: [
+					{ panel: { label: 'asc' } },
+					{ position: 'asc' },
+					{ subPosition: 'asc' },
+				],
+				select: {
+					id: true,
+					label: true,
+					amperage: true,
+					position: true,
+					positionEnd: true,
+					subPosition: true,
+					panel: { select: { id: true, label: true } },
+					fixtures: {
+						orderBy: { name: 'asc' },
+						select: { id: true, name: true, roomId: true },
+					},
+				},
+			})
+			return json({
+				rooms: rooms.map((room) => ({
+					...room,
+					breakers: breakers.flatMap((breaker) => {
+						const fixtures = breaker.fixtures.filter(
+							(fixture) => fixture.roomId === room.id,
+						)
+						if (fixtures.length === 0) return []
+						return {
+							id: breaker.id,
+							slot: breakerSlotName(breaker),
+							label: breaker.label ?? '',
+							amperage: breaker.amperage,
+							panel: { id: breaker.panel.id, name: breaker.panel.label },
+							fixtures: fixtures.map(({ id, name }) => ({ id, name })),
+						}
+					}),
 				})),
 			})
 		},
@@ -422,13 +483,18 @@ export function createMcpServer(userId: string) {
 			inputSchema: {
 				breakerId: z.string().describe('The breaker that powers it'),
 				name: z.string().describe('e.g. "Dishwasher"'),
+				room: z
+					.string()
+					.optional()
+					.describe('Room it’s in, e.g. "Kitchen"; a new name adds the room'),
 			},
 			annotations: WRITE,
 		},
-		async ({ breakerId, name }) =>
-			result(await createFixture(userId, { breakerId, name }), (fixture) => ({
-				fixtureId: fixture.id,
-			})),
+		async ({ breakerId, name, room }) =>
+			result(
+				await createFixture(userId, { breakerId, name, room }),
+				(fixture) => ({ fixtureId: fixture.id }),
+			),
 	)
 
 	server.registerTool(
@@ -436,7 +502,7 @@ export function createMcpServer(userId: string) {
 		{
 			title: 'Update fixture',
 			description:
-				'Rename a fixture or move it to another breaker. Only the fields you pass change.',
+				'Rename a fixture, change its room or move it to another breaker. Only the fields you pass change.',
 			inputSchema: {
 				fixtureId: z.string().describe('The fixture’s id'),
 				name: z.string().optional().describe('New name'),
@@ -444,10 +510,16 @@ export function createMcpServer(userId: string) {
 					.string()
 					.optional()
 					.describe('Id of the breaker to move it to'),
+				room: z
+					.string()
+					.optional()
+					.describe(
+						'Room it’s in; a new name adds the room, "" takes it out of its room',
+					),
 			},
 			annotations: { ...WRITE, idempotentHint: true },
 		},
-		async ({ fixtureId, name, breakerId }) => {
+		async ({ fixtureId, name, breakerId, room }) => {
 			const fixture = await prisma.fixture.findFirst({
 				where: { id: fixtureId, breaker: { panel: { ownerId: userId } } },
 				select: { name: true, breakerId: true },
@@ -458,6 +530,7 @@ export function createMcpServer(userId: string) {
 					fixtureId,
 					name: name ?? fixture.name,
 					breakerId: breakerId ?? fixture.breakerId,
+					room,
 				}),
 				() => ({ updated: true }),
 			)
@@ -516,7 +589,10 @@ const breakerSelect = {
 	gfci: true,
 	afci: true,
 	subpanel: { select: { id: true, label: true } },
-	fixtures: { orderBy: { name: 'asc' }, select: { id: true, name: true } },
+	fixtures: {
+		orderBy: { name: 'asc' },
+		select: { id: true, name: true, room: { select: { name: true } } },
+	},
 } as const
 
 function formatPanel(panel: {
@@ -563,7 +639,7 @@ function formatBreaker(breaker: {
 	gfci: boolean
 	afci: boolean
 	subpanel: { id: string; label: string } | null
-	fixtures: { id: string; name: string }[]
+	fixtures: { id: string; name: string; room: { name: string } | null }[]
 }) {
 	return {
 		id: breaker.id,
@@ -580,7 +656,11 @@ function formatBreaker(breaker: {
 		feeds: breaker.subpanel
 			? { panelId: breaker.subpanel.id, panelName: breaker.subpanel.label }
 			: null,
-		fixtures: breaker.fixtures,
+		fixtures: breaker.fixtures.map(({ id, name, room }) => ({
+			id,
+			name,
+			room: room?.name ?? '',
+		})),
 	}
 }
 

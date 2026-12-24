@@ -130,6 +130,24 @@ describe('searchPanels', () => {
 		expect((await search(userId, '%')).fixtures).toEqual(['Éclair oven 100%'])
 	})
 
+	test('finds fixtures by room', async () => {
+		await prisma.fixture.updateMany({
+			where: { name: 'Closet light', breaker: { panel: { ownerId: userId } } },
+			data: {
+				roomId: (
+					await prisma.room.create({
+						data: { name: 'Nursery', ownerId: userId },
+					})
+				).id,
+			},
+		})
+		const { fixtures } = await searchPanels(userId, 'nursery')
+		expect(fixtures).toMatchObject([
+			{ name: 'Closet light', room: { name: 'Nursery' } },
+		])
+		expect((await search(userId, 'nursery disposal')).fixtures).toEqual([])
+	})
+
 	test('finds nothing for blank text or in another user’s panels', async () => {
 		const nothing = { panels: [], breakers: [], fixtures: [] }
 		expect(await searchPanels(userId, '  ')).toEqual(nothing)

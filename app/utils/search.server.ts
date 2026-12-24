@@ -40,7 +40,7 @@ export async function searchPanels(userId: string, query: string) {
 					subpanel: { select: { id: true, label: true } },
 					fixtures: {
 						orderBy: { name: 'asc' },
-						select: { id: true, name: true },
+						select: { id: true, name: true, room: { select: { name: true } } },
 					},
 				},
 			},
@@ -76,9 +76,9 @@ export async function searchPanels(userId: string, query: string) {
 		.flatMap(({ fixtures, ...breaker }) =>
 			fixtures.map((fixture) => ({ ...fixture, breaker })),
 		)
-		.filter(({ name, breaker }) =>
+		.filter(({ name, room, breaker }) =>
 			matches(
-				[name],
+				[name, room?.name],
 				[breaker.label, breaker.panel.label, breaker.panel.location],
 			),
 		)

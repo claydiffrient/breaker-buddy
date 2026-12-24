@@ -36,19 +36,23 @@ export default function SearchRoute({ loaderData }: Route.ComponentProps) {
 			/>
 			<p role="status" className="text-muted-foreground mt-4 text-sm">
 				{!query
-					? 'Type a light, outlet, appliance, breaker or panel to find where it is.'
+					? 'Type a light, outlet, appliance, room, breaker or panel to find where it is.'
 					: total === 0
 						? `Nothing matches “${query}”.`
 						: `${total} ${total === 1 ? 'match' : 'matches'} for “${query}”`}
 			</p>
 			<div className={cn('mt-6 space-y-8', isPending && 'opacity-50')}>
 				<Results title="Fixtures">
-					{fixtures.map(({ id, name, breaker }) => (
+					{fixtures.map(({ id, name, room, breaker }) => (
 						<Result
 							key={id}
 							to={`${panelPath(breaker.panel.id)}/breakers/${breaker.id}`}
 							title={name}
-							details={[breaker.label, panelName(breaker.panel)]}
+							details={[
+								breaker.label,
+								panelName(breaker.panel),
+								room && `Room: ${room.name}`,
+							]}
 							breaker={breaker}
 						/>
 					))}
